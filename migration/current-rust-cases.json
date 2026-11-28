@@ -2273,7 +2273,7 @@
     "unittests src/lib.rs::transport::grammers::tests::unchanged_key_preserves_operation_results"
   ],
   "platform_excluded": {
-    "rust-windows-2025-x86_64-1.100.0-release": [
+    "rust-windows-2025-x86_64-1.100.1-release": [
       "tests/ci_contract.rs::source_distribution_rejects_an_incomplete_source_inventory",
       "tests/ci_contract.rs::source_distribution_rejects_tracked_cache_files_even_with_newlines_in_names",
       "tests/ci_followup.rs::source_inventory::private_runtime_material_is_refused_even_when_force_added",
@@ -2288,7 +2288,7 @@
       "tests/storage_audit.rs::persisted_encrypted_files_are_owner_only",
       "tests/storage_audit.rs::staging_symlinks_never_overwrite_unrelated_files"
     ],
-    "rust-windows-11-arm-aarch64-1.100.0-release": [
+    "rust-windows-11-arm-aarch64-1.100.1-release": [
       "tests/ci_contract.rs::source_distribution_rejects_an_incomplete_source_inventory",
       "tests/ci_contract.rs::source_distribution_rejects_tracked_cache_files_even_with_newlines_in_names",
       "tests/ci_followup.rs::source_inventory::private_runtime_material_is_refused_even_when_force_added",

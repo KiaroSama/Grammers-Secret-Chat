@@ -37,37 +37,37 @@ jobs:
             arch: x86_64
             runner_arch: X64
             target: x86_64-unknown-linux-gnu
-            toolchain: '1.100.0'
+            toolchain: '1.100.1'
             profile: debug
           - os: ubuntu-24.04
             arch: x86_64
             runner_arch: X64
             target: x86_64-unknown-linux-gnu
-            toolchain: '1.100.0'
+            toolchain: '1.100.1'
             profile: release
           - os: ubuntu-24.04
             arch: x86_64
             runner_arch: X64
             target: x86_64-unknown-linux-gnu
-            toolchain: '1.100.0'
+            toolchain: '1.100.1'
             profile: portable-aes
           - os: ubuntu-24.04-arm
             arch: aarch64
             runner_arch: ARM64
             target: aarch64-unknown-linux-gnu
-            toolchain: '1.100.0'
+            toolchain: '1.100.1'
             profile: release
           - os: windows-2025
             arch: x86_64
             runner_arch: X64
             target: x86_64-pc-windows-msvc
-            toolchain: '1.100.0'
+            toolchain: '1.100.1'
             profile: release
           - os: windows-11-arm
             arch: aarch64
             runner_arch: ARM64
             target: aarch64-pc-windows-msvc
-            toolchain: '1.100.0'
+            toolchain: '1.100.1'
             profile: release
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
@@ -135,7 +135,7 @@ jobs:
           cargo fetch --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify zero PyO3 dependency in crate graph
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.0' && matrix.profile == 'debug'
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.1' && matrix.profile == 'debug'
         shell: bash
         run: |
           set -euo pipefail
@@ -148,7 +148,7 @@ jobs:
           fi
           log INFO 'Validated the resolved graph without Python bindings'
       - name: Check formatting and Clippy warnings
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.0' && matrix.profile == 'debug'
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.1' && matrix.profile == 'debug'
         shell: bash
         run: |
           set -euo pipefail
@@ -157,7 +157,7 @@ jobs:
           cargo fmt --package kiaro-secret-chat --check
           cargo clippy --locked --package kiaro-secret-chat --all-targets --no-deps -- -D warnings
       - name: Test the standalone secret scanner helper
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.0' && matrix.profile == 'debug'
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.1' && matrix.profile == 'debug'
         shell: bash
         run: |
           set -euo pipefail
@@ -326,7 +326,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          toolchain: '1.100.0'
+          toolchain: '1.100.1'
       - name: Run patched transport and optional-feature tests
         shell: pwsh
         run: |
