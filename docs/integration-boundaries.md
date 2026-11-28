@@ -1,6 +1,6 @@
 # Integration and upgrade boundaries
 
-These contracts describe `v0.6.0`. Earlier release tags retain their original
+These contracts describe `v0.6.1`. Earlier release tags retain their original
 behavior.
 
 ## Upgrading to `v0.6.0`
@@ -21,6 +21,14 @@ no pending creation. Those rows no longer stop other chats from recovering.
 Rows for `Requested` and `Waiting` chats stay pending until the chat is ready.
 Replay preserves paused custody, including pauses that cannot resume, and
 continues to process `UpdateEncryption` as before.
+
+In `v0.6.1` (R01), replay repeats while rows make progress and stops after a pass
+with no progress. `accept`, `create`, and `resume_chat` wake replay for retained
+durable ingress on success, error, or cancellation, after releasing any creation
+slots and outbound guards they held. This includes cancellation when the future
+is dropped outside an entered Tokio runtime. Top-level `accept` and `create`
+join the manager-owned replay on completion. If the operation succeeds, a
+replay error can be returned; if both fail, the original operation error wins.
 
 ## Authorization ownership
 
