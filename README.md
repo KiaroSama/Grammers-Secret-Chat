@@ -55,7 +55,13 @@ The protected release workflow packages all five maintenance utilities (`check-t
 
 ### Development checks
 
+Fetch the locked dependency graph before running the checks. The compatibility
+tests query Cargo metadata offline, including dependencies beyond those compiled
+for the current host. Repeat the fetch after changing `Cargo.lock` or starting
+with an empty Cargo cache. Keep the fetch unrestricted by `--target`.
+
 ```powershell
+cargo fetch --locked
 cargo fmt --all --check
 cargo clippy --locked --all-targets --no-deps -- -D warnings
 cargo test --locked
