@@ -1,7 +1,13 @@
 # Integration and upgrade boundaries
 
-These contracts describe `v0.6.1`. Earlier release tags retain their original
-behavior.
+## Upgrading to v0.8.0
+
+Use `grammers-secret-chat` in Cargo manifests and `grammers_secret_chat` in Rust
+imports. To omit Desktop export and build the pure-Rust headless library without a
+C toolchain, set `default-features = false`. See [Cargo feature separation](adr/0009-cargo-features-and-tool-separation.md).
+
+The `tools` feature builds one executable. Run maintenance tasks as
+`grammers-secret-chat <subcommand>`. See the [subcommand list](../CONTRIBUTING.md).
 
 ## Upgrading to `v0.6.0`
 
@@ -150,7 +156,7 @@ newly created parent directories may remain after failure.
 Offline tests exercise real message crypto, authenticated store files, controlled
 RPC outcomes, property-based state invariants, and restart/cancellation behavior.
 They do not establish live Telegram interoperability, signed release availability,
-or physical power-loss recovery. See [interoperability testing tiers](interop-testing.md)
-for the opt-in manual live workflow and [checkpoint storage sizing](benchmarks/checkpoint-storage.md)
+or physical power-loss recovery. See [interoperability testing](interop-testing.md)
+for the separate `Telegram-mcp` live checks and [checkpoint storage sizing](benchmarks/checkpoint-storage.md)
 for whole-file snapshot scaling thresholds. Inspect checks and release assets at
 the exact reviewed commit.

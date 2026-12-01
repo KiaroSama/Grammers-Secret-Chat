@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::schema_generator::Generator;
+use grammers_secret_chat::schema_generator::Generator;
 use std::{fs, path::PathBuf};
 const SCHEMA: &str = "decryptedMessageMediaEmpty#89f5c4a = DecryptedMessageMedia;\ndecryptedMessageActionNoop#a82fdd63 = DecryptedMessageAction;\n";
 fn sandbox() -> (tempfile::TempDir, PathBuf, PathBuf) {

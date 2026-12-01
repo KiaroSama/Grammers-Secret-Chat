@@ -2,7 +2,7 @@
 
 use std::{fs, io::Cursor, path::PathBuf};
 
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     autosave::{AutoSaveStore, SavedMediaRecord, SavedSecretMessage},
     export_archive::{ExportFormat, ExportMediaFilter, ExportOptions, export_saved_chat},
     media::{
@@ -104,7 +104,7 @@ fn carries_ige_state_across_stream_chunks() {
     )
     .unwrap();
     let mut independent = ciphertext.clone();
-    kiaro_secret_chat::grammers_crypto::aes::ige_decrypt(&mut independent, &key.key, &key.iv);
+    grammers_secret_chat::grammers_crypto::aes::ige_decrypt(&mut independent, &key.key, &key.iv);
     assert_eq!(&independent[..bytes.len()], bytes);
     let mut restored = Vec::new();
     decrypt_media_stream(

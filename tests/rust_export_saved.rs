@@ -2,7 +2,7 @@
 #[path = "support_manager/mod.rs"]
 mod support;
 mod support_export_saved;
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     self, ExportError, ExportWriter, Format, MediaSettings, Settings,
     format::DateContext,
     model::{SkipReason, TextPart, TextType},

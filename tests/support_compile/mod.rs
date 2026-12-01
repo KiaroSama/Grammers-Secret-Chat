@@ -291,7 +291,7 @@ pub fn prebuilt_receipt_contract() {
     );
     let mut test_only = records.clone();
     for record in &mut test_only {
-        if record["target"]["name"] == "kiaro_secret_chat"
+        if record["target"]["name"] == "grammers_secret_chat"
             && record["target"]["kind"] == serde_json::json!(["lib"])
         {
             record["profile"]["test"] = true.into();
@@ -438,7 +438,7 @@ fn collect_artifacts(
             test_executables.push(PathBuf::from(executable));
         }
         let root_library = root_package
-            && artifact["target"]["name"] == "kiaro_secret_chat"
+            && artifact["target"]["name"] == "grammers_secret_chat"
             && artifact["target"]["kind"]
                 .as_array()
                 .is_some_and(|kinds| kinds.iter().any(|kind| kind == "lib"))
@@ -509,7 +509,7 @@ fn compile(
         .arg(directory)
         .arg("--extern")
         .arg(format!(
-            "kiaro_secret_chat={}",
+            "grammers_secret_chat={}",
             dependencies
                 .join(artifacts.library.file_name().unwrap())
                 .display()
@@ -525,7 +525,7 @@ fn compile(
 pub fn refuses(expression: &str) {
     refuses_program(
         &format!(
-            "pub fn check() {{ let _ = kiaro_secret_chat::visualization::key_visualization({expression}); }}"
+            "pub fn check() {{ let _ = grammers_secret_chat::visualization::key_visualization({expression}); }}"
         ),
         "E0308",
     );
@@ -533,11 +533,11 @@ pub fn refuses(expression: &str) {
 pub fn refuses_program(program: &str, diagnostic: &str) {
     let valid = compile_program(
         r#"
-        pub fn check(hash: &[u8], value: kiaro_secret_chat::enums::DecryptedMessage) {
-            let _ = kiaro_secret_chat::visualization::key_visualization(hash);
-            let key = kiaro_secret_chat::files::FileKey::new(&[0;32], &[0;32]).unwrap();
+        pub fn check(hash: &[u8], value: grammers_secret_chat::enums::DecryptedMessage) {
+            let _ = grammers_secret_chat::visualization::key_visualization(hash);
+            let key = grammers_secret_chat::files::FileKey::new(&[0;32], &[0;32]).unwrap();
             let mut input: &[u8] = &[];
-            let _ = kiaro_secret_chat::files::save_file(&mut input, std::path::Path::new("never-written.bin"), 0u64, &key, 0);
+            let _ = grammers_secret_chat::files::save_file(&mut input, std::path::Path::new("never-written.bin"), 0u64, &key, 0);
             let _ = value;
         }
     "#,

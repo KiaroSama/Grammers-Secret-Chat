@@ -4,8 +4,8 @@ mod bounded;
 #[path = "support_manager/mod.rs"]
 mod support;
 use bounded::*;
-use kiaro_secret_chat::Deserializable;
-use kiaro_secret_chat::{
+use grammers_secret_chat::Deserializable;
+use grammers_secret_chat::{
     error::Error,
     manager::{Options, SecretChatManager, SendFileOptions},
     media::FileSource,
@@ -39,7 +39,7 @@ async fn explicit_pause_survives_file_reopen_until_resume() {
     };
     let resumed = SecretChatManager::new(
         transport,
-        kiaro_secret_chat::custody::CustodyStorage::new(
+        grammers_secret_chat::custody::CustodyStorage::new(
             FileStorage::open(&path).unwrap(),
             "11".repeat(32),
             limits(),
@@ -142,9 +142,9 @@ async fn paused_effect(operation: &str) {
     .unwrap();
     pump(&a, &b, &world).await;
     let reference = a.pending_relay_deliveries(id).unwrap()[0].message.clone();
-    let envelope = kiaro_secret_chat::framing::unwrap(&reference.body).unwrap();
+    let envelope = grammers_secret_chat::framing::unwrap(&reference.body).unwrap();
     let media = match envelope.message {
-        kiaro_secret_chat::enums::DecryptedMessage::Message(m) => m.media.unwrap(),
+        grammers_secret_chat::enums::DecryptedMessage::Message(m) => m.media.unwrap(),
         _ => panic!("expected media"),
     };
     let attached =
@@ -154,7 +154,8 @@ async fn paused_effect(operation: &str) {
         grammers_tl_types::enums::EncryptedFile::File(file) => file,
         _ => panic!("expected attached file"),
     };
-    let reference = kiaro_secret_chat::media::MediaReference::new(id, &attached, &media).unwrap();
+    let reference =
+        grammers_secret_chat::media::MediaReference::new(id, &attached, &media).unwrap();
     a.pause_chat(id).unwrap();
     let before = {
         let w = world.lock().unwrap();

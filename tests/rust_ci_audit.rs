@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used)]
 #[allow(dead_code)]
-#[path = "../src/bin/matrix-evidence.rs"]
+#[path = "../src/bin/cli/matrix_evidence/mod.rs"]
 mod gate;
 #[allow(dead_code)]
-#[path = "../src/bin/migration-audit/partitions.rs"]
+#[path = "../src/bin/cli/migration_audit/partitions.rs"]
 mod migration;
 #[allow(dead_code)]
 #[path = "../tools/secret-scan/src/main.rs"]

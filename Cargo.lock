@@ -1463,8 +1463,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "kiaro-secret-chat"
-version = "0.7.0"
+name = "grammers-secret-chat"
+version = "0.8.0"
 dependencies = [
  "aes",
  "aes-gcm",

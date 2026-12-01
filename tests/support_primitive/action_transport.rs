@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::{action_cases, support};
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Serializable,
     chat::Chat,
     crypto, enums, framing,

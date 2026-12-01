@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used)]
 //! Full Desktop bubble markup, grouping, forwarding, services and IO scenarios.
-use image::GenericImageView;
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     format::DateContext,
     html_message::MessageInfo,
     html_service,
     html_text::{HtmlContext, WrapBase},
 };
+use image::GenericImageView;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::Path};

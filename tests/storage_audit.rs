@@ -2,10 +2,10 @@ use std::path::Path;
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
-use kiaro_secret_chat::custody::{
+use grammers_secret_chat::custody::{
     CustodyBackend, CustodyMode, CustodyRecord, CustodyStore, StoreCustodyLimits,
 };
-use kiaro_secret_chat::ingress::{
+use grammers_secret_chat::ingress::{
     CommitReplayStatus, DurableIngressController, DurableIngressRecord, EncryptedIngressStore,
     IngressLimits, IngressOrigin, IngressUpdate,
 };

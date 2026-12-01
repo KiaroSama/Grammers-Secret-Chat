@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::schema_secret_tl as schema;
 
 type Outcome<T> = Result<T, String>;
-const WINDOW: i64 = 1000;
+const WINDOW: i64 = crate::sequence::MAX_RESEND_COUNT as i64;
 
 fn integer(value: &Value, field: &str) -> Outcome<i64> {
     value
@@ -120,19 +120,11 @@ fn check_order(state: &Value, frame: &Frame) -> Outcome<()> {
 }
 
 fn check_neighbors(state: &Value, before: &Frame, after: &Frame) -> Outcome<()> {
-    if before.input > after.input {
-        return Err(reject(
-            state,
-            "the peer's counter contradicts a buffered neighboring message",
-        ));
-    }
-    if before.layer > after.layer {
-        return Err(reject(
-            state,
-            "the wrapper layer contradicts a buffered neighboring message",
-        ));
-    }
-    Ok(())
+    crate::protocol::check_sequence_neighbors(
+        (before.input, before.layer),
+        (after.input, after.layer),
+    )
+    .map_err(|reason| reject(state, reason))
 }
 
 fn check(state: &Value, frame: &Frame, waiting: &BTreeMap<i64, Value>) -> Outcome<bool> {
@@ -161,9 +153,7 @@ fn check(state: &Value, frame: &Frame, waiting: &BTreeMap<i64, Value>) -> Outcom
     if let Some((_, after)) = waiting.range(actual..).next() {
         check_neighbors(state, frame, &Frame::from_record(after)?)?;
     }
-    if i128::from(actual) - i128::from(current) > i128::from(WINDOW)
-        || (actual > current && waiting.len() >= WINDOW as usize)
-    {
+    if !crate::protocol::sequence_gap_fits(current, actual, waiting.len()) {
         return Err(reject(
             state,
             "the incoming gap exceeds the supported recovery window",
@@ -258,8 +248,8 @@ fn advance(state: &mut Value, frame: &Frame, ready: &mut Vec<Value>) -> Outcome<
 
 fn resend_span(current: i64, end: i64, parity: i64) -> Value {
     json!([
-        i128::from(current) * 2 + i128::from(parity),
-        (i128::from(end) - 1) * 2 + i128::from(parity)
+        super::framing::wire_sequence(current, parity != 0),
+        super::framing::wire_sequence(end - 1, parity != 0)
     ])
 }
 

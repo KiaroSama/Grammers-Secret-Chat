@@ -7,6 +7,7 @@ mod snapshot;
 pub mod typed_state;
 
 pub use helpers::*;
+pub(crate) use incoming::{check_sequence_neighbors, sequence_gap_fits};
 pub use machine::{Effects, Event, Protocol, SendEffect, ServiceEvent};
 pub(crate) use machine::{prepare_action, rewrite_retained_as_deletes};
 pub use snapshot::{PersistedExchangeRole, PersistedProtocolState};
@@ -18,9 +19,9 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use crate::errors::SecretChatError;
 
-const INITIAL_REMOTE_LAYER: i64 = 46;
-const SHARED_KEY_LEN: usize = 256;
-const MIN_PADDING_LEN: usize = 12;
+const INITIAL_REMOTE_LAYER: i64 = crate::framing::INITIAL_REMOTE_LAYER as i64;
+const SHARED_KEY_LEN: usize = crate::crypto::KEY_LENGTH;
+const MIN_PADDING_LEN: usize = crate::crypto::MIN_PADDING;
 const WRAPPER_CONSTRUCTOR_ID: u32 = 0x1be3_1789;
 const DECRYPTED_MESSAGE_73_ID: u32 = 0x91cc_4674;
 

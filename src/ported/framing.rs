@@ -12,10 +12,10 @@ use serde_json::{Value, json};
 use std::fmt::Write;
 
 const WRAPPER: u64 = 0x1be31789;
-const INITIAL_REMOTE_LAYER: i64 = 46;
+use crate::framing::RANDOM_BYTES_LENGTH;
+
+const INITIAL_REMOTE_LAYER: i64 = crate::framing::INITIAL_REMOTE_LAYER as i64;
 const MIN_LAYER: i64 = crate::framing::MIN_LAYER as i64;
-const MAX_LAYER: i64 = crate::framing::MAX_LAYER as i64;
-const RANDOM_BYTES_LENGTH: usize = 31;
 
 fn encode_hex(bytes: &[u8]) -> String {
     let mut encoded = String::with_capacity(bytes.len() * 2);
@@ -86,8 +86,8 @@ pub fn wrap(
     if parsed["position"].as_u64() != Some(message.len() as u64) {
         return Ok(json!({"invalid_message":true}));
     }
-    let mut random = [0; RANDOM_BYTES_LENGTH];
-    getrandom::fill(&mut random).map_err(|_| "RuntimeError: OS randomness unavailable")?;
+    let random = crate::crypto::random_bytes::<RANDOM_BYTES_LENGTH>()
+        .map_err(|_| "RuntimeError: OS randomness unavailable")?;
     let encoded = parsed["encoded"]
         .as_str()
         .ok_or("Missing TL message encoding")?;
@@ -170,7 +170,8 @@ pub fn raise_remote_layer(stored: i64, announced: i64) -> Result<i64, String> {
 
 /// Port of `outgoing_layer` (`rust/adapters/framing_adapter.py:41`).
 pub fn outgoing_layer(remote_layer: i64) -> Result<i64, String> {
-    Ok(remote_layer.clamp(MIN_LAYER, MAX_LAYER))
+    let layer = remote_layer.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    Ok(i64::from(crate::framing::outgoing_layer(layer)))
 }
 
 /// Port of `require_supported_layer` (`rust/adapters/framing_adapter.py:45`).
@@ -192,12 +193,19 @@ pub fn require_supported_layer(chat_id: i64, peer_layer: i64) -> Result<serde_js
 
 /// Port of `transform_in_seq_no` (`rust/adapters/framing_adapter.py:52`).
 pub fn transform_in_seq_no(raw: i64, is_outbound: bool) -> Result<String, String> {
-    Ok((i128::from(raw) * 2 + i128::from(!is_outbound)).to_string())
+    transform_out_seq_no(raw, !is_outbound)
 }
 
 /// Port of `transform_out_seq_no` (`rust/adapters/framing_adapter.py:56`).
 pub fn transform_out_seq_no(raw: i64, is_outbound: bool) -> Result<String, String> {
-    Ok((i128::from(raw) * 2 + i128::from(is_outbound)).to_string())
+    Ok(wire_sequence(raw, is_outbound).to_string())
+}
+
+pub(crate) fn wire_sequence(raw: i64, odd: bool) -> i128 {
+    i32::try_from(raw)
+        .ok()
+        .and_then(|raw| crate::framing::transform_out_seq_no(raw, odd).ok())
+        .map_or_else(|| i128::from(raw) * 2 + i128::from(odd), i128::from)
 }
 
 /// Port of `raw_seq_no` (`rust/adapters/framing_adapter.py:60`).

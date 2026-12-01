@@ -3,7 +3,7 @@
 //! Send text and a file to an established chat using a started manager:
 //!
 //! ```no_run
-//! use kiaro_secret_chat::{
+//! use grammers_secret_chat::{
 //!     error::Result, manager::{SecretChatManager, SendFileOptions, Transport},
 //!     media::FileSource, storage::Storage,
 //! };

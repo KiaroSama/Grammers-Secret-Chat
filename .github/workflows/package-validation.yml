@@ -39,7 +39,7 @@ jobs:
       - name: Fetch locked dependencies
         shell: bash
         run: bash .github/scripts/fetch-locked-dependencies.sh
-      - name: Validate source archive, downstream Git consumer, and installed tools
+      - name: Validate source archive, downstream Git consumer, and maintenance CLI
         shell: bash
         run: |
           set -euo pipefail

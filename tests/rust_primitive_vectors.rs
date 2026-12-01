@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     chat::{Chat, Envelope},
     crypto::{self, SharedKey},
     enums, framing, sequence,

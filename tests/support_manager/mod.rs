@@ -1,6 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use grammers_tl_types as tl;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     dh::DhConfig,
     error::{Error, Result},
     files::{FileKey, save_file},
@@ -9,6 +8,7 @@ use kiaro_secret_chat::{
     protocol::SendEffect,
     storage::{MemoryStorage, State, Storage},
 };
+use grammers_tl_types as tl;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     io::Read,
@@ -453,7 +453,7 @@ impl Transport for Fake {
                     .ok_or(Error::Media)?
             };
             let mut result = Vec::new();
-            kiaro_secret_chat::files::decrypt_file(
+            grammers_secret_chat::files::decrypt_file(
                 &mut bytes.as_slice(),
                 &mut result,
                 parts.size,

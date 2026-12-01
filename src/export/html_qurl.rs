@@ -1,6 +1,7 @@
 //! StrictMode/FullyEncoded QUrl subset from Qt 5.15.19 (LGPL-3.0).
 //! Keeps Desktop URL spelling, legacy IPv4 and IDNA2003 behavior across platforms.
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 const DELIMITERS: &str = ":@][/?#\"<>^\\|{}";
 fn hex(c: char) -> Option<u8> {
     c.to_digit(16)
@@ -236,13 +237,61 @@ fn std3(label: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
-fn ace_label(label: &str) -> Option<String> {
+fn legacy_nameprep(label: &str) -> Option<String> {
+    use stringprep::tables as t;
+    let folded = label
+        .chars()
+        .filter(|&c| !t::commonly_mapped_to_nothing(c))
+        .flat_map(t::case_fold_for_nfkc)
+        .map(|c| match c {
+            // Unicode normalization corrections issued after Unicode 3.2.
+            '\u{2f868}' => '\u{2136a}',
+            '\u{2f874}' => '\u{5f33}',
+            '\u{2f91f}' => '\u{43ab}',
+            '\u{2f95f}' => '\u{7aae}',
+            '\u{2f9bf}' => '\u{4d57}',
+            _ => c,
+        })
+        .collect::<String>();
+    // The 3.2 DB leaves unassigned code points untouched during normalization.
+    if folded.chars().any(t::unassigned_code_point) {
+        return None;
+    }
+    let normalized: String = folded.nfkc().collect();
+    if normalized.chars().any(|c| {
+        t::unassigned_code_point(c)
+            || t::non_ascii_space_character(c)
+            || t::non_ascii_control_character(c)
+            || t::private_use(c)
+            || t::non_character_code_point(c)
+            || t::inappropriate_for_plain_text(c)
+            || t::inappropriate_for_canonical_representation(c)
+            || t::change_display_properties_or_deprecated(c)
+            || t::tagging_character(c)
+    }) {
+        return None;
+    }
+    if normalized.chars().any(t::bidi_r_or_al)
+        && (normalized.chars().any(t::bidi_l)
+            || !normalized.chars().next().is_some_and(t::bidi_r_or_al)
+            || !normalized.chars().next_back().is_some_and(t::bidi_r_or_al))
+    {
+        return None;
+    }
+    Some(normalized)
+}
+
+fn ace_label(label: &str, legacy: bool) -> Option<String> {
     let lowered = label.to_ascii_lowercase();
     let simple = label.is_ascii() && !(label.len() > 6 && lowered.starts_with("xn--"));
     if simple {
         return std3(&lowered).then_some(lowered);
     }
-    let prepped = stringprep::nameprep(&lowered).ok()?;
+    let prepped = if legacy {
+        legacy_nameprep(&lowered)?.into()
+    } else {
+        stringprep::nameprep(&lowered).ok()?
+    };
     let ace = if prepped.is_ascii() {
         prepped.into_owned()
     } else {
@@ -250,7 +299,7 @@ fn ace_label(label: &str) -> Option<String> {
     };
     std3(&ace).then_some(ace)
 }
-fn ace(domain: &str) -> Option<String> {
+fn ace(domain: &str, legacy: bool) -> Option<String> {
     if domain.is_empty() {
         return Some(String::new());
     }
@@ -266,11 +315,11 @@ fn ace(domain: &str) -> Option<String> {
             }
             return None;
         }
-        result.push(ace_label(label)?);
+        result.push(ace_label(label, legacy)?);
     }
     Some(result.join("."))
 }
-fn set_host(value: &str) -> Option<String> {
+fn set_host(value: &str, legacy: bool) -> Option<String> {
     if value.is_empty() {
         return Some(String::new());
     }
@@ -297,7 +346,7 @@ fn set_host(value: &str) -> Option<String> {
     if let Some(ip) = parse_ip4(value) {
         return Some(ip);
     }
-    let ace = ace(value)?;
+    let ace = ace(value, legacy)?;
     if ace.is_empty() {
         None
     } else {
@@ -342,7 +391,7 @@ fn scheme(value: &str) -> Option<String> {
     }
     Some(value.to_ascii_lowercase())
 }
-fn set_authority(url: &mut ParsedUrl, auth: &str) -> bool {
+fn set_authority(url: &mut ParsedUrl, auth: &str, legacy: bool) -> bool {
     url.host = Some(String::new());
     if auth.is_empty() {
         return true;
@@ -375,18 +424,18 @@ fn set_authority(url: &mut ParsedUrl, auth: &str) -> bool {
             if !b.is_ascii_digit() {
                 return false;
             }
-            port = port * 10 + u32::from(b - b'0');
-            if port > 65535 {
+            port = port.wrapping_mul(10).wrapping_add(u32::from(b - b'0'));
+            if !legacy && port > u32::from(u16::MAX) {
                 return false;
             }
         }
-        if port > 65535 {
+        if port > u32::from(u16::MAX) {
             return false;
         }
         url.port = port as i32;
     }
     let raw = &auth[start..colon.unwrap_or(auth.len())];
-    let Some(host) = set_host(raw) else {
+    let Some(host) = set_host(raw, legacy) else {
         return false;
     };
     if !validate_component(raw, false) {
@@ -396,6 +445,12 @@ fn set_authority(url: &mut ParsedUrl, auth: &str) -> bool {
     true
 }
 pub fn parse_strict(text: &str) -> ParsedUrl {
+    parse(text, false)
+}
+pub(crate) fn parse_strict_legacy(text: &str) -> ParsedUrl {
+    parse(text, true)
+}
+fn parse(text: &str, legacy: bool) -> ParsedUrl {
     let mut url = ParsedUrl::default();
     let (mut colon, mut question, mut hash) = (None, None, None);
     for (i, c) in text.char_indices() {
@@ -427,7 +482,7 @@ pub fn parse_strict(text: &str) -> ParsedUrl {
         let authority_end = text[hier_start + 2..hier_end]
             .find('/')
             .map_or(hier_end, |i| hier_start + 2 + i);
-        if !set_authority(&mut url, &text[hier_start + 2..authority_end]) {
+        if !set_authority(&mut url, &text[hier_start + 2..authority_end], legacy) {
             url.valid = false;
             return url;
         }
@@ -465,6 +520,10 @@ pub fn parse_strict(text: &str) -> ParsedUrl {
     url
 }
 pub fn to_encoded(url: &ParsedUrl) -> String {
+    let port = (url.port != -1).then(|| url.port.to_string());
+    to_encoded_with_port(url, port.as_deref())
+}
+pub(crate) fn to_encoded_with_port(url: &ParsedUrl, port: Option<&str>) -> String {
     let mut out = String::new();
     if let Some(scheme) = &url.scheme {
         out.push_str(scheme);
@@ -485,9 +544,9 @@ pub fn to_encoded(url: &ParsedUrl) -> String {
         } else {
             host.clone()
         });
-        if url.port != -1 {
+        if let Some(port) = port {
             out.push(':');
-            out.push_str(&url.port.to_string());
+            out.push_str(port);
         }
     }
     out.push_str(&recode(&url.path, true, "?#"));

@@ -4,7 +4,7 @@
 //! before starting its runner. The strong manager replays committed updates.
 //!
 //! ```no_run
-//! use kiaro_secret_chat::{
+//! use grammers_secret_chat::{
 //!     custody::CustodyLimits, error::Result, grammers_client::Client,
 //!     grammers_mtsender::SenderPool, ingress::DurableIngress, manager::StrongSecretChatManager,
 //! };

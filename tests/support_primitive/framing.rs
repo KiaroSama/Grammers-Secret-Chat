@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::{Serializable, enums, framing, types};
+use grammers_secret_chat::{Serializable, enums, framing, types};
 fn message() -> enums::DecryptedMessage {
     types::DecryptedMessage {
         no_webpage: false,

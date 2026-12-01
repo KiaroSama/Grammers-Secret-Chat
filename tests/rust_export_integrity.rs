@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::export::assets::{ASSET_NAMES, asset_bytes};
+use grammers_secret_chat::export::assets::{ASSET_NAMES, asset_bytes};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::Path};

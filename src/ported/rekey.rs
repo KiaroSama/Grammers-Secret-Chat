@@ -5,9 +5,9 @@
 //! signature, run `rust-anything refresh` to regenerate the bindings. `rust-anything diff` checks
 //! behavior against what the source recorded.
 
+use crate::rekey::{AGE_TRIGGER, MESSAGE_TRIGGER};
 use serde_json::Value;
 use serde_json::json;
-use sha1::{Digest, Sha1};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
@@ -89,8 +89,8 @@ impl SecretChat {
             && self.rekey.exchange.is_none()
             && self.rekey.previous.is_none()
             && self.rekey.outgoing > 0
-            && (self.rekey.messages > 100
-                || self.rekey.started.elapsed() > Duration::from_secs(7 * 24 * 60 * 60))
+            && (self.rekey.messages > MESSAGE_TRIGGER
+                || self.rekey.started.elapsed() > Duration::from_secs(AGE_TRIGGER))
     }
 
     /// A pending-key packet can confirm a lost CommitKey; acknowledge it with Noop.
@@ -119,18 +119,18 @@ impl SecretChat {
         key: &[u8; 256],
     ) -> Result<PreparedServiceMessage, SecretChatError> {
         self.require_rekey_ready()?;
-        let wire = |raw: i64, parity: bool| {
-            raw.checked_mul(2)
-                .and_then(|n| n.checked_add(i64::from(parity)))
-                .filter(|&n| i32::try_from(n).is_ok() && n >= 0)
+        let wire = |raw: i64, odd: bool| {
+            i32::try_from(raw)
+                .ok()
+                .and_then(|n| crate::framing::transform_out_seq_no(n, odd).ok())
                 .ok_or_else(|| self.rekey_rejected("the secret-chat sequence counter is exhausted"))
         };
         let input = wire(self.in_seq_no(), !self.is_outbound())?;
         let output = wire(self.out_seq_no(), self.is_outbound())?;
-        let mut random = [0u8; 31];
-        getrandom::fill(&mut random).map_err(|_| SecretChatError::EntropyUnavailable {
-            reason: "OS randomness unavailable".into(),
-        })?;
+        let random = crate::crypto::random_bytes::<{ crate::framing::RANDOM_BYTES_LENGTH }>()
+            .map_err(|_| SecretChatError::EntropyUnavailable {
+                reason: "OS randomness unavailable".into(),
+            })?;
         let random_id = exchange_id().map_err(|_| SecretChatError::EntropyUnavailable {
             reason: "OS randomness unavailable".into(),
         })?;
@@ -219,12 +219,17 @@ impl SecretChat {
             return self.abort_remote_exchange(exchange);
         }
         if let Some(current) = self.rekey.exchange {
-            if self.rekey.role != Some(ExchangeRole::Requested) || current > exchange {
+            use crate::rekey::{Collision, resolve_collision};
+            if self.rekey.role != Some(ExchangeRole::Requested) {
                 return Ok(Vec::new());
             }
-            if current == exchange {
-                self.clear_rekey_exchange()?;
-                return Ok(Vec::new());
+            match resolve_collision(current, exchange) {
+                Collision::AbandonTheirs => return Ok(Vec::new()),
+                Collision::AbortBoth => {
+                    self.clear_rekey_exchange()?;
+                    return Ok(Vec::new());
+                }
+                Collision::JoinTheirs => {}
             }
         }
         let (g, p) = self.required_dh()?;
@@ -476,18 +481,16 @@ fn peer_bytes(action: &Value, field: &str) -> Result<Vec<u8>, ()> {
 }
 
 fn exchange_id() -> Result<i64, String> {
-    let mut raw = [0; 8];
-    getrandom::fill(&mut raw).map_err(|_| "RuntimeError: OS randomness unavailable")?;
-    Ok(i64::from_le_bytes(raw))
+    crate::crypto::random_id().map_err(|_| "RuntimeError: OS randomness unavailable".into())
 }
 
 /// Port of `collision` (`rust/adapters/rekey_adapter.py:12`).
 pub fn collision(mine: i64, theirs: i64) -> Result<String, String> {
-    use std::cmp::Ordering;
-    Ok(match mine.cmp(&theirs) {
-        Ordering::Greater => "abandon_theirs",
-        Ordering::Less => "join_theirs",
-        Ordering::Equal => "abort_both",
+    use crate::rekey::{Collision, resolve_collision};
+    Ok(match resolve_collision(mine, theirs) {
+        Collision::AbandonTheirs => "abandon_theirs",
+        Collision::JoinTheirs => "join_theirs",
+        Collision::AbortBoth => "abort_both",
     }
     .into())
 }
@@ -510,7 +513,10 @@ pub fn decisions(
     gap: bool,
     role: String,
 ) -> Result<serde_json::Value, String> {
-    let due = !exchange && !old_key && messages > 0 && (messages > 100 || age > 7 * 24 * 60 * 60);
+    let due = !exchange
+        && !old_key
+        && messages > 0
+        && (messages > MESSAGE_TRIGGER as i64 || age > AGE_TRIGGER as i64);
     let may_abort = exchange && !matches!(role.as_str(), "accepted" | "committed");
     Ok(
         json!({"due": due, "may_abort": may_abort, "keeps_previous": old_key && (!confirmed || gap)}),
@@ -541,12 +547,12 @@ pub fn key_state(
     match command.as_str() {
         "select" => {
             let wanted = u8::try_from(slot.rem_euclid(4)).map_err(|_| "Invalid synthetic slot")?;
-            let fingerprint = |tag| Sha1::digest([tag; 256]);
+            let fingerprint = |tag| crate::crypto::key_fingerprint(&[tag; 256]);
             let target = fingerprint(wanted);
             let selected = [Some(state.active), state.pending, state.previous]
                 .into_iter()
                 .flatten()
-                .find(|&id| fingerprint(id)[12..] == target[12..]);
+                .find(|&id| fingerprint(id) == target);
             return Ok(Some(json!({"selected": selected})));
         }
         "adopt" => {

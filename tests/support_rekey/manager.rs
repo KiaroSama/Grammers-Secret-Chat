@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::{material, support};
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Serializable,
     chat::{Chat, ChatState, Exchange},
     crypto, enums,
@@ -175,7 +175,7 @@ fn sent_action(c: &Chat) -> Vec<String> {
                 enums::DecryptedMessage::Service(s) => {
                     let bytes = s.action.to_bytes();
                     Some(
-                        kiaro_secret_chat::name_for_id(u32::from_le_bytes(
+                        grammers_secret_chat::name_for_id(u32::from_le_bytes(
                             bytes[..4].try_into().unwrap(),
                         ))
                         .into(),

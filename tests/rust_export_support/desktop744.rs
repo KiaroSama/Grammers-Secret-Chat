@@ -1,7 +1,6 @@
 //! Independent public-data assertions for audited Desktop v7.4.4 behavior.
 #![allow(clippy::unwrap_used, dead_code)]
-use grammers_tl_types::{enums as api, types as raw};
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     format::{DateContext, format_grams_amount},
     html_rich_media::NativeRichMedia,
     html_rich_text::RichHtmlRenderer,
@@ -20,6 +19,7 @@ use kiaro_secret_chat::export::{
     parse_rich_text::parse_rich_text,
     tl_value,
 };
+use grammers_tl_types::{enums as api, types as raw};
 use serde_json::{Value, json};
 fn service(action: Action, out: bool, peer: i64) -> (String, Value) {
     let message = Message {

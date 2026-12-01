@@ -6,7 +6,7 @@ use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::{Aead, KeyInit, Payload},
 };
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     autosave::{AutoSaveStore, SavedMediaRecord, SavedSecretMessage},
     errors::SecretChatError,
     media::SecretMediaKind,

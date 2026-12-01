@@ -1,12 +1,12 @@
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     crypto::{self, Direction, SharedKey},
     export::{self, Format, Settings, User},
     protocol::Protocol,
     storage::MemoryStorage,
 };
 fn canonical(
-    client: &kiaro_secret_chat::grammers_client::Client,
-) -> &kiaro_secret_chat::grammers_client::Client {
+    client: &grammers_secret_chat::grammers_client::Client,
+) -> &grammers_secret_chat::grammers_client::Client {
     client
 }
 fn main() {
@@ -44,6 +44,6 @@ fn main() {
     assert!(result.path.join("messages.html").is_file());
     assert!(result.path.join("result.json").is_file());
     let _ = canonical;
-    println!("version\t{}", kiaro_secret_chat::VERSION);
+    println!("version\t{}", grammers_secret_chat::VERSION);
     println!("public-api\timplemented");
 }

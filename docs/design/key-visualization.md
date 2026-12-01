@@ -37,8 +37,8 @@ because the table is the client's, not the protocol's.
 
 ## API for the follow-up feature
 
-A pure function in a new `kiaro_secret_chat/visualization.py`, importing nothing from the
-protocol modules, exported from the package:
+The Python proposal added a pure function in `visualization.py` and exported it from
+that package without importing protocol modules:
 
 ```python
 PALETTE = ("#FFFFFF", "#D5E6F3", "#2D5775", "#2F99C9")  # index = the 2-bit value

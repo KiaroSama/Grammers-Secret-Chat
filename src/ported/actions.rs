@@ -12,52 +12,44 @@ pub fn build(
     last: i64,
     ids: Vec<i64>,
 ) -> Result<Option<serde_json::Value>, String> {
-    let id: u32 = match kind.as_str() {
-        "ttl" => 0xa1733aec,
-        "read" => 0x0c4f40be,
-        "delete" => 0x65614304,
-        "screenshot" => 0x8ac1f475,
-        "flush" => 0x6719e45c,
-        "typing" => 0xccb27641,
-        "layer" => 0xf3048883,
-        "resend" => 0x511110b0,
+    use crate::{Serializable, actions::group_of, enums::DecryptedMessageAction, types};
+
+    fn number(value: i64) -> Result<i32, String> {
+        i32::try_from(value).or_else(|_| {
+            u32::try_from(value)
+                .map(|bits| bits as i32)
+                .map_err(|_| "error: 'I' format requires 0 <= number <= 4294967295".into())
+        })
+    }
+
+    let action: DecryptedMessageAction = match kind.as_str() {
+        "ttl" => types::DecryptedMessageActionSetMessageTtl {
+            ttl_seconds: number(first)?,
+        }
+        .into(),
+        "read" => types::DecryptedMessageActionReadMessages { random_ids: ids }.into(),
+        "delete" => types::DecryptedMessageActionDeleteMessages { random_ids: ids }.into(),
+        "screenshot" => types::DecryptedMessageActionScreenshotMessages { random_ids: ids }.into(),
+        "flush" => DecryptedMessageAction::FlushHistory,
+        "typing" => types::DecryptedMessageActionTyping {
+            action: types::SendMessageTypingAction {}.into(),
+        }
+        .into(),
+        "layer" => types::DecryptedMessageActionNotifyLayer {
+            layer: number(first)?,
+        }
+        .into(),
+        "resend" => types::DecryptedMessageActionResend {
+            start_seq_no: number(first)?,
+            end_seq_no: number(last)?,
+        }
+        .into(),
         _ => return Ok(None),
     };
-    fn number(value: i64) -> Result<[u8; 4], String> {
-        if let Ok(signed) = i32::try_from(value) {
-            return Ok(signed.to_le_bytes());
-        }
-        u32::try_from(value)
-            .map(u32::to_le_bytes)
-            .map_err(|_| "error: 'I' format requires 0 <= number <= 4294967295".into())
-    }
-    let mut bytes = id.to_le_bytes().to_vec();
-    match kind.as_str() {
-        "ttl" | "layer" => bytes.extend(number(first)?),
-        "resend" => {
-            bytes.extend(number(first)?);
-            bytes.extend(number(last)?);
-        }
-        "typing" => bytes.extend(0x16bf744eu32.to_le_bytes()),
-        "read" | "delete" | "screenshot" => {
-            bytes.extend(0x1cb5c415u32.to_le_bytes());
-            bytes.extend(number(
-                i64::try_from(ids.len()).map_err(|_| "Action list exceeds the supported length")?,
-            )?);
-            for random_id in ids {
-                bytes.extend(random_id.to_le_bytes());
-            }
-        }
-        _ => {}
-    }
-    let group = if matches!(kind.as_str(), "layer" | "resend") {
-        "protocol"
-    } else {
-        "conversation"
-    };
-    Ok(Some(
-        serde_json::json!({"bytes":{"$bytes":bytes},"group":group}),
-    ))
+    Ok(Some(serde_json::json!({
+        "bytes": {"$bytes": action.to_bytes()},
+        "group": group_of(&action).as_str(),
+    })))
 }
 
 #[cfg(test)]

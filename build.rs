@@ -97,7 +97,10 @@ fn main() -> io::Result<()> {
         },
     )?;
     outputs.flush()?;
-    bundle_sdk(&directory)
+    if env::var_os("CARGO_FEATURE_TOOLS").is_some() {
+        bundle_sdk(&directory)?;
+    }
+    Ok(())
 }
 
 // Developer tool artifacts must retain their complete inputs after the build

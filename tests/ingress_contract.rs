@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::ingress::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::ingress::{
     CommitReplayStatus, DurableIngressController, DurableIngressRecord, EncryptedIngressStore,
     IngressLimits, IngressOrigin, IngressUpdate,
 };

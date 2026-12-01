@@ -3,21 +3,21 @@
 
 use std::time::Duration;
 
-use kiaro_secret_chat::autosave::{AutoSaveStore, SavedSecretMessage};
-use kiaro_secret_chat::custody::{
+use grammers_secret_chat::autosave::{AutoSaveStore, SavedSecretMessage};
+use grammers_secret_chat::custody::{
     CustodyBackend, CustodyMode, CustodyRecord, CustodyStore, StoreCustodyLimits,
 };
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::ingress::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::ingress::{
     DurableIngressController, EncryptedIngressStore, IngressLimits, IngressOrigin, IngressUpdate,
 };
-use kiaro_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
-use kiaro_secret_chat::protocol::{ChatRole, encrypt_frame, wrap_frame};
-use kiaro_secret_chat::runtime_modes::{
+use grammers_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
+use grammers_secret_chat::protocol::{ChatRole, encrypt_frame, wrap_frame};
+use grammers_secret_chat::runtime_modes::{
     BoundedSecretChatManager, PersistentSecretChatManager, StrongSecretChatManager,
     TransientSecretChatManager,
 };
-use kiaro_secret_chat::storage_backend::{
+use grammers_secret_chat::storage_backend::{
     FileStorage, MemoryStorage, PersistedChatRecord, SecretChatStore,
 };
 use tempfile::tempdir;

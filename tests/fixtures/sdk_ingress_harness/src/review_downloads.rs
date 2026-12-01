@@ -1,5 +1,5 @@
 //! A real slow filesystem bounds download RPC progress and queued chunk bytes.
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     grammers_client::Client,
     grammers_mtsender::SenderPool,
     grammers_session::{SessionData, storages::MemorySession},
@@ -161,8 +161,8 @@ fn oversized_encrypted_chunk_is_refused_before_disk_write() {
                         .to_bytes())
                     }
                 }));
-                let key = kiaro_secret_chat::files::FileKey::new(&[4; 32], &[8; 32]).unwrap();
-                let reference = kiaro_secret_chat::media::MediaReference::new(
+                let key = grammers_secret_chat::files::FileKey::new(&[4; 32], &[8; 32]).unwrap();
+                let reference = grammers_secret_chat::media::MediaReference::new(
                     7,
                     &tl::types::EncryptedFile {
                         id: 2,
@@ -171,7 +171,7 @@ fn oversized_encrypted_chunk_is_refused_before_disk_write() {
                         dc_id: 2,
                         key_fingerprint: key.fingerprint(),
                     },
-                    &kiaro_secret_chat::types::DecryptedMessageMediaDocument {
+                    &grammers_secret_chat::types::DecryptedMessageMediaDocument {
                         thumb: vec![],
                         thumb_w: 0,
                         thumb_h: 0,
@@ -189,7 +189,7 @@ fn oversized_encrypted_chunk_is_refused_before_disk_write() {
                 let path = directory.path().join("oversized.bin");
                 let output = path.clone();
                 let mut download = tokio::spawn(async move {
-                    kiaro_secret_chat::media::download_file(&client, &reference, &output).await
+                    grammers_secret_chat::media::download_file(&client, &reference, &output).await
                 });
                 tokio::time::timeout(Duration::from_secs(2), entered.notified())
                     .await
@@ -203,8 +203,10 @@ fn oversized_encrypted_chunk_is_refused_before_disk_write() {
                 waiting.await.unwrap();
                 release.notify_one();
                 let early = tokio::time::timeout(Duration::from_millis(200), &mut download).await;
-                let refused_before_write =
-                    matches!(early, Ok(Ok(Err(kiaro_secret_chat::error::Error::Media))));
+                let refused_before_write = matches!(
+                    early,
+                    Ok(Ok(Err(grammers_secret_chat::error::Error::Media)))
+                );
                 unlock.send(()).unwrap();
                 occupied.await.unwrap();
                 if early.is_err() {

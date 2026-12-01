@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 #[path = "support_manager/mod.rs"]
 mod support;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     error::Error,
     manager::{Event, SendFileOptions},
     media::FileSource,

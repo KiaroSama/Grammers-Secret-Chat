@@ -55,7 +55,14 @@ fn build() -> Harness {
     let directory = tempfile::tempdir().unwrap();
     let stage = directory.path().join("source");
     std::fs::create_dir(&stage).unwrap();
-    for name in ["src", "schema", "vendor/grammers", "data", "assets"] {
+    for name in [
+        "src",
+        "schema",
+        "vendor/grammers",
+        "data",
+        "assets",
+        "tests",
+    ] {
         copy_tree(&root.join(name), &stage.join(name));
     }
     for name in [
@@ -97,7 +104,7 @@ fn build() -> Harness {
     let quote =
         |path: &Path| serde_json::to_string(path.to_str().expect("UTF-8 fixture path")).unwrap();
     let manifest = format!(
-        "[package]\nname='kiaro-sdk-ingress-harness'\nversion='0.0.0'\nedition='2024'\n[dependencies]\nkiaro-secret-chat={{path={}}}\ngrammers-mtsender={{path={},features=['kiaro-offline-test-fixture']}}\ntokio={{version='1.54.1',features=['rt','macros','sync','time','net','io-util','test-util']}}\nsha1='0.11.0'\ntempfile='3'\nserde_json='1'\n[workspace]\n",
+        "[package]\nname='kiaro-sdk-ingress-harness'\nversion='0.0.0'\nedition='2024'\n[dependencies]\ngrammers-secret-chat={{path={}}}\ngrammers-mtsender={{path={},features=['kiaro-offline-test-fixture']}}\ntokio={{version='1.54.1',features=['rt','macros','sync','time','net','io-util','test-util']}}\nsha1='0.11.0'\ntempfile='3'\nserde_json='1'\n[workspace]\n",
         quote(&stage),
         quote(&sdk)
     );

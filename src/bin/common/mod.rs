@@ -1,3 +1,5 @@
+pub(super) mod atomic;
+
 use jiff::{Timestamp, tz::TimeZone};
 use std::{
     ffi::OsStr,

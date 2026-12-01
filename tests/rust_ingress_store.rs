@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     binding::AuthorizationBinding, ingress::EncryptedIngressStorage, storage::Storage,
 };
 fn binding(id: i64) -> AuthorizationBinding {

@@ -5,11 +5,11 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
-use kiaro_secret_chat::protocol::{ChatRole, encrypt_frame, wrap_frame};
-use kiaro_secret_chat::runtime_modes::PersistentSecretChatManager;
-use kiaro_secret_chat::storage_backend::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
+use grammers_secret_chat::protocol::{ChatRole, encrypt_frame, wrap_frame};
+use grammers_secret_chat::runtime_modes::PersistentSecretChatManager;
+use grammers_secret_chat::storage_backend::{
     FileStorage, PersistedChatRecord, PersistedStoreSnapshot, SecretChatStore,
 };
 use serde_json::json;

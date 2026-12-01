@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     chat::{Chat, ChatState, DhRecord},
     crypto::SharedKey,
     custody::{
@@ -164,7 +164,7 @@ pub fn transient_private_slot_requires_exact_handshake_shape() {
     let mut p = Protocol::open(backend, auth()).unwrap();
     p.start().unwrap();
     let value =
-        kiaro_secret_chat::storage::SecretRecord::new(br#"{"payload":"ordinary"}"#.to_vec());
+        grammers_secret_chat::storage::SecretRecord::new(br#"{"payload":"ordinary"}"#.to_vec());
     assert!(
         p.set_private_record("pending-create/1".into(), Some(value))
             .is_err()
@@ -213,7 +213,10 @@ pub fn bounded_close_is_preserving_and_nonresumable() {
     let mut p = Protocol::open(backend, auth()).unwrap();
     install(&mut p);
     p.stop().unwrap();
-    assert_eq!(p.close(1), Err(kiaro_secret_chat::error::Error::NotRunning));
+    assert_eq!(
+        p.close(1),
+        Err(grammers_secret_chat::error::Error::NotRunning)
+    );
     assert!(p.custody_status(1).unwrap().resumable);
     p.start().unwrap();
     let count = p.chat_record(1).unwrap().outbox.len();

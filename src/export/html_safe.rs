@@ -1,6 +1,6 @@
 //! Desktop HTML target validation and rich action values.
 use super::{
-    html_qurl::{parse_strict, to_encoded},
+    html_qurl::{parse_strict, parse_strict_legacy, to_encoded},
     model::TextPart,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -52,23 +52,26 @@ pub fn is_strict_target(value: &str) -> bool {
                 )
         })
 }
-fn safe_href(value: &str, prepend: bool) -> Option<String> {
+fn safe_href(value: &str, message: bool, legacy: bool) -> Option<String> {
     if !is_strict_target(value) || value.starts_with("//") || has_encoded_control(value) {
         return None;
     }
-    let mut url = parse_strict(value);
-    if prepend && url.scheme.is_none() {
-        url = parse_strict(&format!("https://{value}"));
+    let parse = if legacy {
+        parse_strict_legacy
+    } else {
+        parse_strict
+    };
+    let mut url = parse(value);
+    if message && url.scheme.is_none() {
+        url = parse(&format!("https://{value}"));
     }
     let scheme = url.scheme.as_deref()?;
-    let host_scheme = matches!(scheme, "http" | "https");
+    let web = matches!(scheme, "http" | "https");
+    // The managed and legacy entry points allow non-web schemes on opposite surfaces.
+    let allow_non_web = legacy == message;
     if !url.valid
-        || !if prepend {
-            matches!(scheme, "http" | "https" | "mailto" | "tel" | "tg")
-        } else {
-            host_scheme
-        }
-        || host_scheme && url.host.as_deref().unwrap_or("").is_empty()
+        || (!web && (!allow_non_web || !matches!(scheme, "mailto" | "tel" | "tg")))
+        || (web && url.host.as_deref().unwrap_or("").is_empty())
     {
         return None;
     }
@@ -76,10 +79,13 @@ fn safe_href(value: &str, prepend: bool) -> Option<String> {
     (is_strict_target(&result) && !has_encoded_control(&result)).then_some(result)
 }
 pub fn safe_message_href(value: &str) -> Option<String> {
-    safe_href(value, true)
+    safe_href(value, true, false)
 }
 pub fn safe_http_href(value: &str) -> Option<String> {
-    safe_href(value, false)
+    safe_href(value, false, false)
+}
+pub(crate) fn legacy_safe_href(value: &str, message: bool) -> Option<String> {
+    safe_href(value, message, true)
 }
 pub fn safe_email_href(address: &str) -> Option<String> {
     if !is_strict_target(address) {
@@ -112,15 +118,20 @@ pub fn safe_phone_href(phone: &str) -> Option<String> {
 fn word(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'_'
 }
-pub fn safe_mention_href(mention: &str, domain: &str) -> Option<String> {
-    if !is_strict_target(mention)
-        || mention.len() < 2
-        || !mention.starts_with('@')
-        || !mention[1..].bytes().all(word)
-    {
+fn mention_href(mention: &str, domain: &str, legacy: bool) -> Option<String> {
+    if !is_strict_target(mention) || mention.len() < 2 {
         return None;
     }
-    safe_http_href(&format!("{domain}{}", &mention[1..]))
+    let name = mention
+        .strip_prefix('@')
+        .filter(|name| name.bytes().all(word))?;
+    safe_href(&format!("{domain}{name}"), false, legacy)
+}
+pub fn safe_mention_href(mention: &str, domain: &str) -> Option<String> {
+    mention_href(mention, domain, false)
+}
+pub(crate) fn legacy_safe_mention_href(mention: &str, domain: &str) -> Option<String> {
+    mention_href(mention, domain, true)
 }
 pub fn is_ascii_word(value: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&value.len()) && value.bytes().all(word)

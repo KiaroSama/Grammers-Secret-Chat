@@ -1,8 +1,7 @@
 #![allow(clippy::unwrap_used)]
 #[path = "support_manager/mod.rs"]
 mod support;
-use grammers_tl_types as tl;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Serializable, enums,
     files::{FileKey, encrypt_file},
     manager::{Event, MessageReceived, Options, SecretChatManager, SendFileOptions},
@@ -10,6 +9,7 @@ use kiaro_secret_chat::{
     storage::MemoryStorage,
     types,
 };
+use grammers_tl_types as tl;
 use std::sync::{Arc, Mutex};
 use support::*;
 
@@ -34,7 +34,7 @@ fn safe_filename_rejects_unicode_bidi_overrides_and_del() {
 
 #[test]
 fn export_filename_neutralizes_unicode_bidi_controls_and_del() {
-    use kiaro_secret_chat::export::files::file_name_from_user_string;
+    use grammers_secret_chat::export::files::file_name_from_user_string;
 
     assert_eq!(
         file_name_from_user_string("x\u{007f}\u{061c}\u{202c}\u{2068}\u{2069}.txt"),
@@ -328,7 +328,7 @@ async fn sent_file_retains_confirmed_server_handle_for_resend() {
 }
 fn lower_layer(store: &TestStorage, id: i32) {
     let mut protocol =
-        kiaro_secret_chat::protocol::Protocol::open(store.clone(), "22".repeat(32)).unwrap();
+        grammers_secret_chat::protocol::Protocol::open(store.clone(), "22".repeat(32)).unwrap();
     protocol.start().unwrap();
     protocol
         .mutate_chat(id, |chat| {

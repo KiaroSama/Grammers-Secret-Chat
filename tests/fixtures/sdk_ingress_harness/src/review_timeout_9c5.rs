@@ -1,5 +1,5 @@
 //! Real TCP accepts initialization bytes but never replies; queued Quit must recover.
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     grammers_mtsender::{InvocationError, SenderPool},
     grammers_session::{SessionData, storages::MemorySession},
 };

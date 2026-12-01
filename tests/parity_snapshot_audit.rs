@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::manager::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::manager::{
     BoxFuture, CoreSecretChatManager, ManagerLimits, SecretTransport,
 };
-use kiaro_secret_chat::ported::schema_secret_tl;
-use kiaro_secret_chat::protocol::{ChatRole, key_fingerprint};
-use kiaro_secret_chat::runtime_modes::PersistentSecretChatManager;
-use kiaro_secret_chat::storage_backend::{MemoryStorage, PersistedChatRecord, SecretChatStore};
+use grammers_secret_chat::ported::schema_secret_tl;
+use grammers_secret_chat::protocol::{ChatRole, key_fingerprint};
+use grammers_secret_chat::runtime_modes::PersistentSecretChatManager;
+use grammers_secret_chat::storage_backend::{MemoryStorage, PersistedChatRecord, SecretChatStore};
 use serde_json::{Value, json};
 
 const OWNER: &str = "snapshot-audit-authorization";

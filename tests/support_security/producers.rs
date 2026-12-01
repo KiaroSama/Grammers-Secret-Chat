@@ -356,12 +356,12 @@ pub fn check() {
         1,
     );
     let values = [
-        kiaro_secret_chat::crypto::random_bytes::<32>().unwrap(),
-        kiaro_secret_chat::crypto::random_bytes::<32>().unwrap(),
+        grammers_secret_chat::crypto::random_bytes::<32>().unwrap(),
+        grammers_secret_chat::crypto::random_bytes::<32>().unwrap(),
     ];
     assert_ne!(values[0], values[1]);
     assert!(values.iter().all(|v| v.iter().any(|b| *b != 0)));
-    let key = kiaro_secret_chat::files::FileKey::generate().unwrap();
+    let key = grammers_secret_chat::files::FileKey::generate().unwrap();
     assert_ne!(key.key(), key.iv());
     // Ensure every retained legacy producer remains represented, rather than checking an unused import.
     let expected = BTreeMap::from([

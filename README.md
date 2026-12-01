@@ -2,7 +2,7 @@
 
 # Grammers Secret Chat
 
-**Pure-Rust Telegram MTProto 2.0 end-to-end encrypted secret chats for a caller-owned `grammers` client.**
+**Telegram MTProto 2.0 end-to-end encrypted secret chats for a caller-owned `grammers` client.**
 
 [![Rust CI](https://img.shields.io/github/actions/workflow/status/KiaroSama/Grammers-Secret-Chat/rust.yml?branch=main&style=flat-square&color=16a34a&label=CI)](https://github.com/KiaroSama/Grammers-Secret-Chat/actions/workflows/rust.yml)
 [![GPL-3.0-or-later](https://img.shields.io/github/license/KiaroSama/Grammers-Secret-Chat?style=flat-square&color=2563eb)](LICENSE)
@@ -18,11 +18,11 @@
 [![No unsafe code in first-party Rust sources](https://img.shields.io/badge/unsafe-forbidden-059669?style=flat-square)](src/lib.rs)
 [![Signed 4-target prebuilt archives](https://img.shields.io/badge/releases-signed%204--target-7c3aed?style=flat-square)](https://github.com/KiaroSama/Grammers-Secret-Chat/releases)
 [![Standalone audited secret scanner](https://img.shields.io/badge/security-Gitleaks%20%7C%20CodeQL-dc2626?style=flat-square)](.github/workflows/gitleaks.yml)
-[![Support donations](https://img.shields.io/badge/Support-donations-d04a9a)](#donate)
+[![Support donations](https://img.shields.io/badge/Support-donations-d04a9a?style=flat-square)](#donate)
 
 </div>
 
-`Grammers Secret Chat` (`kiaro-secret-chat`) implements Telegram's MTProto 2.0 end-to-end encrypted secret chats for applications that already own an authenticated [`grammers`](https://codeberg.org/Lonami/grammers) client. It reuses that client without performing account login or starting another client, forbids `unsafe` Rust across first-party source, and carries zero Python or PyO3 dependencies. Native image processing uses the `mozjpeg` C dependency.
+`grammers-secret-chat` implements Telegram's MTProto 2.0 end-to-end encrypted secret chats for applications that already own an authenticated [`grammers`](https://codeberg.org/Lonami/grammers) client. It reuses that client without performing account login or starting another client, forbids `unsafe` Rust across first-party source, and carries zero Python or PyO3 dependencies.
 
 ## Features and module layout
 
@@ -34,7 +34,7 @@
 | Custody & durable ingress | [src/custody/](src/custody/mod.rs), [src/ingress/](src/ingress/mod.rs), [src/binding.rs](src/binding.rs), [src/storage_file.rs](src/storage_file.rs) | Domain `v2` `AuthorizationBinding` (`Client::authorization_key_tag()`), `DurableIngress` pre-ack callback wiring, `EncryptedIngressStorage`, `CustodyLimits`/`StoreCustodyLimits`, `CustodyStorage`, `RelayDelivery`, atomic AES-256-GCM replacement, empty-lockfile integrity, strict duplicate-key serde rejection, stale-revision refusal, and explicit non-consuming polling + acknowledgement. |
 | Encrypted media & orchestration | [src/media/](src/media/mod.rs), [src/orchestration.rs](src/orchestration.rs) | Metadata for 8 media kinds (`photo`, `video`, `document`, `audio`, `voice_note`, `video_note`, `sticker`, `gif`), streaming AES-256-IGE (`EncryptingReader`, `FileSource`, `DocumentMediaInput`, `MediaReference`), Ogg Opus header detection, forwarding descriptors, no-clobber file saving (atomic where hard links are supported), plus caller-owned `MediaOrchestrator`, `AutoSaveSubscription`, `BoundedCustodySettlement`, and bounded async `BoundedLifecycleSubscription`. |
 | Auto-save & Desktop archive export | [src/autosave/](src/autosave/mod.rs), [src/export/](src/export/mod.rs), [src/export_archive/](src/export_archive/mod.rs), [src/orchestration.rs](src/orchestration.rs) | Saved history in AES-256-GCM (`AutoSaveStore`) or plaintext JSON (`autosave::AutoSave`), plus Telegram Desktop-compatible HTML/JSON export with embedded assets, ICC/JPEG thumbnail scaling, opt-in `DecodedImageBudget`, and staged archive publication. |
-| Maintenance utilities | [src/bin/check-test-matrix.rs](src/bin/check-test-matrix.rs), [src/bin/generate-schema.rs](src/bin/generate-schema.rs), [src/bin/matrix-evidence.rs](src/bin/matrix-evidence.rs), [src/bin/migration-audit.rs](src/bin/migration-audit.rs), [src/bin/prepare-sdk.rs](src/bin/prepare-sdk.rs) | CI matrix verification, secret-chat TL schema generation, migration ledger auditing, matrix evidence validation, and vendored SDK preparation. |
+| Maintenance CLI | [src/bin/grammers-secret-chat.rs](src/bin/grammers-secret-chat.rs), [src/bin/cli/](src/bin/cli/) | Secret-chat TL schema generation, SDK preparation, migration auditing, and test evidence checks. Requires the `tools` feature. |
 
 ## Build and use
 
@@ -44,16 +44,32 @@ Add the crate to a Rust application by Git tag or commit:
 
 ```toml
 [dependencies]
-kiaro-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.7.0" }
+grammers-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.8.0" }
 ```
 
-Read the [integration and upgrade boundaries](docs/integration-boundaries.md), including the `v0.5.0` authorization binding `v2` change and explicit offline migration helpers, before opening an existing `v1` store.
+Import the library as `grammers_secret_chat`. Read the [integration and upgrade boundaries](docs/integration-boundaries.md) before opening an existing `v1` store.
 
-`desktop-export` is on by default. Set `default-features = false` to omit the Desktop archive export APIs from the headless library. In v0.7.0 this does not trim the dependency graph or gate the maintenance binaries.
+### Cargo features
+
+| Setting | What it includes |
+| --- | --- |
+| `default = ["desktop-export"]` | Telegram Desktop-compatible export and image handling. This feature pulls in `image` and `mozjpeg`; `mozjpeg-sys` requires a C toolchain. |
+| `default-features = false` | The headless library, without Desktop export dependencies. It builds with Rust and needs no C toolchain. |
+| `tools` | Enables the `grammers-secret-chat` maintenance CLI, its dependencies, and SDK bundling in `build.rs`. It does not enable `desktop-export` on its own. |
 
 ### Prebuilt signed binaries (no local build needed)
 
-The protected release workflow packages all five maintenance utilities (`check-test-matrix`, `generate-schema`, `matrix-evidence`, `migration-audit`, `prepare-sdk`) for four 64-bit targets (`windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`). Inspect the selected [GitHub Release](https://github.com/KiaroSama/Grammers-Secret-Chat/releases) for its actual archives, `.sig` files, `SHA256SUMS`, `SHA256SUMS.sig`, and publisher verification material. Verify SHA-256 and RSA-SHA256 signatures against [docs/signing/publisher.json](docs/signing/publisher.json) before installing the utilities inside `bin/`. These utilities are separate from linking the Rust library into an application.
+Starting with `v0.8.0`, [release archives](https://github.com/KiaroSama/Grammers-Secret-Chat/releases) contain one maintenance executable per target: Windows x64 and arm64, and Linux x64 and arm64. Verify the archive checksum and RSA-SHA256 signatures against [the publisher record](docs/signing/publisher.json) before installing the executable as `bin/grammers-secret-chat.exe` on Windows or `bin/grammers-secret-chat` on Linux. The library does not require this executable.
+
+Run `bin/grammers-secret-chat <subcommand> --help` on Linux or `.in\grammers-secret-chat.exe <subcommand> --help` in PowerShell for command options:
+
+| Subcommand | Purpose |
+| --- | --- |
+| `prepare-sdk` | Prepare the vendored SDK from the pinned upstream checkout. |
+| `generate-schema` | Generate or verify the secret-chat TL constructor manifest or Rust schema. |
+| `migration-audit` | Verify the archived Python-to-Rust case mappings. |
+| `check-test-matrix` | Verify archived Python JUnit evidence. |
+| `matrix-evidence` | Verify the current Rust CI test logs and doctests. |
 
 ### Development checks
 
@@ -65,7 +81,7 @@ with an empty Cargo cache. Keep the fetch unrestricted by `--target`.
 ```powershell
 cargo fetch --locked
 cargo fmt --all --check
-cargo clippy --locked --all-features --all-targets --no-deps -- -D warnings
+cargo clippy --locked --all-targets --all-features --no-deps -- -D warnings
 cargo test --locked --all-features
 ```
 
@@ -73,9 +89,9 @@ CI validates the four compile-checked Rust documentation examples separately fro
 
 ## Runtime logging
 
-The maintenance binaries write UTF-8 files named `logs/<tool-name>_YYYY-MM-DD_HH-mm-ss_UTC.log`. The `logs/` directory sits beside the executable, or beside `bin/` for an executable installed there. Set `KIARO_LOG_DIR` to an absolute path to override that location. By default, Cargo executables under `target/` skip file logging.
+The maintenance CLI writes UTF-8 files named `logs/<tool-name>_YYYY-MM-DD_HH-mm-ss_UTC.log`, using the subcommand name for `<tool-name>`. The `logs/` directory sits beside the executable, or beside `bin/` for an executable installed there. Set `KIARO_LOG_DIR` to an absolute path to override that location. By default, Cargo executables under `target/` skip file logging.
 
-Each line uses `[YYYY-MM-DD HH:mm:ss UTC] [LEVEL] [COMPONENT] Message`. Levels are `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`. Runs starting in the same second add `_1`, `_2`, and so on before `.log`. Files contain operation summaries, not raw input, output paths, credentials, or keys. If the file cannot be opened or written, the tool warns on stderr and continues with console output. The tools do not rotate or remove old logs; review files before attaching them to a support report.
+Each line uses `[YYYY-MM-DD HH:mm:ss UTC] [LEVEL] [COMPONENT] Message`. Levels are `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`. Runs starting in the same second add `_1`, `_2`, and so on before `.log`. Files contain operation summaries, not raw input, output paths, credentials, or keys. If the file cannot be opened or written, the tool warns on stderr and continues with console output. The CLI does not rotate or remove old logs; review files before attaching them to a support report.
 
 ## Security and storage boundaries
 
@@ -93,7 +109,7 @@ For encrypted saved history, open an `AutoSave` with `AutoSave::open_encrypted` 
 
 ## Verification and testing
 
-The primary Rust workflow runs on every push, pull request, and merge group: 64-bit Linux (x64, arm64, MSRV 1.95, `portable-aes`), Windows (x64, arm64), vendored `grammers` tests, standalone scanner tests, and source distribution validation. Gitleaks checks pushes and pull requests. CodeQL Rust analysis checks `main` pushes, pull requests targeting `main`, and its scheduled/manual runs. Check the exact head commit's results before merging. Release tags additionally run protected `numera-signing` packaging across all four targets; ordinary test runs do not establish live Telegram interoperability or release signing.
+The primary Rust workflow runs on every push, pull request, and merge group: 64-bit Linux (x64, arm64, MSRV 1.95, `portable-aes`), Windows (x64, arm64), vendored `grammers` tests, standalone scanner tests, and source distribution validation. Gitleaks checks pushes and pull requests. CodeQL Rust analysis checks `main` pushes, pull requests targeting `main`, and its scheduled/manual runs. Check the exact head commit's results before merging. Release tags use the protected `numera-signing` environment for all four targets. CI runs the offline protocol and transport tests; live Telegram testing runs separately through `Telegram-mcp`.
 
 ## Author
 

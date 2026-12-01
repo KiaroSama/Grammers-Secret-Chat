@@ -3,7 +3,7 @@ mod dh;
 
 #[test]
 fn dh_constant_time_modexp_matches_vectors_and_left_pads_256_bytes() {
-    use kiaro_secret_chat::dh::{DhConfig, SecretExponent};
+    use grammers_secret_chat::dh::{DhConfig, SecretExponent};
     use num_bigint::BigUint;
 
     let prime = dh::prime();

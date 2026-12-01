@@ -1,8 +1,10 @@
-# 0009. Desktop export is optional; maintenance binaries stay available
+# 0009. Desktop export and maintenance tools are Cargo features
 
-- Status: accepted for v0.7.0
+- Status: accepted; full dependency and CLI separation in v0.8.0
 - Date: 2026-11-30
 
-`desktop-export` is a default feature so existing applications retain Desktop-compatible HTML/JSON export and the bundled assets. Consumers that need only the headless library can disable default features. Secret-chat protocol, encrypted media, storage, and key visualization are independent of Desktop archive export.
+`default = ["desktop-export"]` keeps Telegram Desktop-compatible HTML and JSON export, bundled assets, and native JPEG encoding available to existing applications. Use `default-features = false` for the pure-Rust headless library with no C toolchain requirement. This keeps the secret-chat protocol, encrypted media, storage, and key visualization without the Desktop exporter.
 
-Optional dependency trimming and tools/binary gating are deferred to v0.8. In v0.7.0, `desktop-export = []` controls API availability without changing dependencies. The `CARGO_BIN_EXE_*` integration tests depend on default-built binaries, so the build script still bundles SDK files for `prepare-sdk` and all four release targets keep the same tools. CI runs full-feature native tests and separately checks the library with `--no-default-features --lib`.
+The `tools` feature builds one maintenance binary, `grammers-secret-chat`. It enables CLI-only dependencies and SDK bundling for `grammers-secret-chat prepare-sdk`. Integration tests that invoke the executable require `tools` and use `CARGO_BIN_EXE_grammers-secret-chat`.
+
+The [Rust workflow](../../.github/workflows/rust.yml) runs full-feature tests and checks the headless library separately with `--no-default-features --lib`.

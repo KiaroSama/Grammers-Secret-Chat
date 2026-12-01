@@ -3,16 +3,16 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::ingress::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::ingress::{
     DurableIngressController, EncryptedIngressStore, IngressLimits, IngressOrigin, IngressUpdate,
 };
-use kiaro_secret_chat::manager::{
+use grammers_secret_chat::manager::{
     BoxFuture, CoreSecretChatManager, ManagerLimits, SecretTransport,
 };
-use kiaro_secret_chat::protocol::ChatRole;
-use kiaro_secret_chat::runtime_modes::{PersistentSecretChatManager, StrongSecretChatManager};
-use kiaro_secret_chat::storage_backend::{FileStorage, PersistedChatRecord};
+use grammers_secret_chat::protocol::ChatRole;
+use grammers_secret_chat::runtime_modes::{PersistentSecretChatManager, StrongSecretChatManager};
+use grammers_secret_chat::storage_backend::{FileStorage, PersistedChatRecord};
 use tempfile::tempdir;
 
 const CHAT: i32 = 7;

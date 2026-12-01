@@ -9,8 +9,8 @@ version. The full text is in LICENSE.
 
 ATTRIBUTION OF PRIOR WORK
 
-Portions of this program originated in prior MIT-licensed Telegram secret-chat
-work by painor. That licence requires its notice to be
+Portions of this program originated in telethon-secret-chat, the MIT-licensed
+Telegram secret-chat project by painor. That licence requires its notice to be
 kept with every substantial portion, so the full text is reproduced below and
 continues to apply to those portions regardless of the licence on the combined
 work. They have been modified and extended.

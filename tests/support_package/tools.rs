@@ -1,4 +1,4 @@
-//! Execute copied native tools after their original source stage is deleted.
+//! Run the relocated CLI after deleting its source stage.
 #![allow(clippy::unwrap_used)]
 use super::{cargo, hashes, run};
 use serde_json::json;
@@ -23,34 +23,32 @@ pub fn verify(stage: &Path, target: &Path, empty: &Path, upstream: &Path) -> boo
         "build",
         "--offline",
         "--locked",
-        "--bins",
+        "--features",
+        "tools",
+        "--bin",
+        "grammers-secret-chat",
         "-j",
         "1",
     ]));
-    let copied = empty.join("native tools");
-    std::fs::create_dir(&copied).unwrap();
-    for name in [
-        "generate-schema",
-        "prepare-sdk",
-        "migration-audit",
-        "matrix-evidence",
-    ] {
-        let filename = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        std::fs::copy(target.join("debug").join(&filename), copied.join(filename)).unwrap();
-    }
+    let bin = empty.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let filename = format!("grammers-secret-chat{}", std::env::consts::EXE_SUFFIX);
+    let executable = bin.join(&filename);
+    std::fs::rename(target.join("debug").join(&filename), &executable).unwrap();
     std::fs::remove_dir_all(stage).unwrap();
     assert!(
         !stage.exists(),
         "the original compile-time source stage must be unavailable"
     );
-    let executable = |name: &str| copied.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     let output = empty.join("generated.rs");
-    run(Command::new(executable("generate-schema"))
+    run(Command::new(&executable)
+        .arg("generate-schema")
         .current_dir(empty)
         .arg("--output")
         .arg(&output));
     for _ in 0..2 {
-        run(Command::new(executable("generate-schema"))
+        run(Command::new(&executable)
+            .arg("generate-schema")
             .current_dir(empty)
             .arg("--output")
             .arg(&output)
@@ -72,7 +70,8 @@ pub fn verify(stage: &Path, target: &Path, empty: &Path, upstream: &Path) -> boo
         "compiling copied generator output must not restore its deleted source"
     );
     let prepared = empty.join("prepared SDK");
-    run(Command::new(executable("prepare-sdk"))
+    run(Command::new(&executable)
+        .arg("prepare-sdk")
         .current_dir(empty)
         .arg("--source")
         .arg(upstream)
@@ -84,7 +83,8 @@ pub fn verify(stage: &Path, target: &Path, empty: &Path, upstream: &Path) -> boo
         actual, expected,
         "embedded SDK supplement must reproduce every distributed source byte"
     );
-    let audit = run(Command::new(executable("migration-audit"))
+    let audit = run(Command::new(&executable)
+        .arg("migration-audit")
         .current_dir(empty)
         .arg("--require-complete"));
     assert!(String::from_utf8(audit.stdout).unwrap().contains("1851"));
@@ -99,7 +99,8 @@ pub fn verify(stage: &Path, target: &Path, empty: &Path, upstream: &Path) -> boo
     let value = json!({"type":"llvm.coverage.json.export","version":"3.1.0","data":[{"files":[{"filename":source_file.canonicalize().unwrap(),"summary":summary}],"totals":summary}]});
     let coverage = empty.join("caller-coverage.json");
     std::fs::write(&coverage, serde_json::to_vec(&value).unwrap()).unwrap();
-    let result = run(Command::new(executable("matrix-evidence"))
+    let result = run(Command::new(&executable)
+        .arg("matrix-evidence")
         .current_dir(empty)
         .arg("--coverage")
         .arg(&coverage));

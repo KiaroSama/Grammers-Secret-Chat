@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     html_text::*,
     model::peer_from_user,
     model_peers::{ContactInfo, Peer, PeerUser},

@@ -1,19 +1,14 @@
 //! Report migration coverage without converting unimplemented cases into passes.
-#![forbid(unsafe_code)]
 
-#[allow(dead_code)]
-#[path = "common/mod.rs"]
-mod common;
-use common::{Level, log};
-use partitions::check_current_cases;
+use crate::common::{Level, log};
+use partitions::{check_current_cases, check_partitions};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
     process::ExitCode,
 };
-#[path = "migration-audit/partitions.rs"]
 mod partitions;
-pub use partitions::check_partitions;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ledger {
@@ -26,13 +21,8 @@ struct Ledger {
 struct CurrentInventory {
     expected: BTreeSet<String>,
 }
-fn main() -> ExitCode {
-    common::with_log("migration-audit", run)
-}
-
-fn run() -> ExitCode {
-    const USAGE: &str = "Usage: migration-audit [--require-complete]\n\nInspect the archived Python-to-Rust migration ledger.";
-    let mut args = std::env::args_os().skip(1);
+pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
+    const USAGE: &str = "Usage: grammers-secret-chat migration-audit [--require-complete]\n\nInspect the archived Python-to-Rust migration ledger.";
     let argument = args.next();
     let require_complete = match (
         argument.as_deref().and_then(std::ffi::OsStr::to_str),
@@ -45,7 +35,10 @@ fn run() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         (Some("--version" | "-V"), None) => {
-            println!("migration-audit {}", env!("CARGO_PKG_VERSION"));
+            println!(
+                "grammers-secret-chat migration-audit {}",
+                env!("CARGO_PKG_VERSION")
+            );
             return ExitCode::SUCCESS;
         }
         _ => {
@@ -71,15 +64,16 @@ fn run() -> ExitCode {
     }
 }
 fn audit() -> Result<bool, Box<dyn std::error::Error>> {
-    let ledger: Ledger = serde_json::from_str(include_str!("../../migration/legacy-cases.json"))?;
+    let ledger: Ledger =
+        serde_json::from_str(include_str!("../../../../migration/legacy-cases.json"))?;
     let partitions = [
-        include_str!("../../migration/core-mappings.json"),
-        include_str!("../../migration/manager-mappings.json"),
-        include_str!("../../migration/export-mappings.json"),
-        include_str!("../../migration/primitive-mappings.json"),
-        include_str!("../../migration/rekey-mappings.json"),
-        include_str!("../../migration/security-mappings.json"),
-        include_str!("../../migration/ci-mappings.json"),
+        include_str!("../../../../migration/core-mappings.json"),
+        include_str!("../../../../migration/manager-mappings.json"),
+        include_str!("../../../../migration/export-mappings.json"),
+        include_str!("../../../../migration/primitive-mappings.json"),
+        include_str!("../../../../migration/rekey-mappings.json"),
+        include_str!("../../../../migration/security-mappings.json"),
+        include_str!("../../../../migration/ci-mappings.json"),
     ]
     .map(serde_json::from_str)
     .into_iter()
@@ -87,9 +81,10 @@ fn audit() -> Result<bool, Box<dyn std::error::Error>> {
     check_partitions(&ledger.mappings, &partitions)?;
     let cases = ledger.cases.iter().collect::<BTreeSet<_>>();
     let rust_cases: BTreeSet<String> =
-        serde_json::from_str(include_str!("../../migration/rust-cases.json"))?;
-    let current: CurrentInventory =
-        serde_json::from_str(include_str!("../../migration/current-rust-cases.json"))?;
+        serde_json::from_str(include_str!("../../../../migration/rust-cases.json"))?;
+    let current: CurrentInventory = serde_json::from_str(include_str!(
+        "../../../../migration/current-rust-cases.json"
+    ))?;
     if cases.len() != ledger.expected_cases
         || cases.len() != ledger.cases.len()
         || ledger.expected_cases != 1851
@@ -127,7 +122,7 @@ fn audit() -> Result<bool, Box<dyn std::error::Error>> {
         cases.len() == ledger.mappings.len() && rust_cases.len() == ledger.expected_cases;
     log(
         Level::Info,
-        "Mapping completeness does not prove execution; validate the current seven-leg logs with matrix-evidence.",
+        "Mapping completeness does not prove execution; validate the current seven-leg logs with grammers-secret-chat matrix-evidence.",
     );
     if !complete {
         log(

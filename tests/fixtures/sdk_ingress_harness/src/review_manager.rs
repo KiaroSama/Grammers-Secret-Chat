@@ -9,7 +9,7 @@ mod files_review885;
 mod flush_review885;
 #[path = "review_updates.rs"]
 mod updates_review;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     grammers_client::{Client, media::Downloadable},
     grammers_mtsender::{InvocationError, SenderPool},
     grammers_session::{

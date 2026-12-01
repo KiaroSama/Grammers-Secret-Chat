@@ -1,5 +1,5 @@
 #![allow(dead_code, clippy::unwrap_used)]
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Serializable,
     chat::{Chat, ChatState, DhRecord, Envelope},
     crypto::{Direction, SharedKey},
@@ -20,7 +20,7 @@ pub fn chat(outbound: bool, sent: i32) -> Chat {
     chat.out_seq_no = sent;
     chat
 }
-pub fn message(raw: i32, text: &str) -> kiaro_secret_chat::enums::DecryptedMessage {
+pub fn message(raw: i32, text: &str) -> grammers_secret_chat::enums::DecryptedMessage {
     types::DecryptedMessage {
         no_webpage: false,
         silent: false,
@@ -46,7 +46,7 @@ pub fn wrap(in_seq: i32, out_seq: i32, layer: i32) -> types::DecryptedMessageLay
 }
 pub fn envelope(raw: i32, echo: i32, layer: i32, outbound: bool) -> Envelope {
     Envelope {
-        body: kiaro_secret_chat::enums::DecryptedMessageLayer::from(wrap(
+        body: grammers_secret_chat::enums::DecryptedMessageLayer::from(wrap(
             2 * echo + i32::from(outbound),
             2 * raw + i32::from(!outbound),
             layer,
@@ -58,7 +58,7 @@ pub fn envelope(raw: i32, echo: i32, layer: i32, outbound: bool) -> Envelope {
 }
 pub fn from_wrapper(wrapper: types::DecryptedMessageLayer) -> Envelope {
     Envelope {
-        body: kiaro_secret_chat::enums::DecryptedMessageLayer::from(wrapper).to_bytes(),
+        body: grammers_secret_chat::enums::DecryptedMessageLayer::from(wrapper).to_bytes(),
         file: None,
         date: 1,
     }
@@ -73,14 +73,14 @@ pub fn protocol() -> Protocol<MemoryStorage> {
     p
 }
 pub fn frame(body: &[u8]) -> Vec<u8> {
-    kiaro_secret_chat::crypto::encrypt_frame(&key(), body, Direction::Responder).unwrap()
+    grammers_secret_chat::crypto::encrypt_frame(&key(), body, Direction::Responder).unwrap()
 }
-pub fn ids(result: kiaro_secret_chat::sequence::Accepted) -> Vec<i64> {
+pub fn ids(result: grammers_secret_chat::sequence::Accepted) -> Vec<i64> {
     result
         .ready
         .iter()
         .map(|(_, row)| {
-            kiaro_secret_chat::framing::unwrap(&row.body)
+            grammers_secret_chat::framing::unwrap(&row.body)
                 .unwrap()
                 .message
                 .random_id()

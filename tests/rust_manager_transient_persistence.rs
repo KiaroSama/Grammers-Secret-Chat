@@ -5,7 +5,7 @@ mod logging;
 mod support;
 #[path = "support_manager/transient.rs"]
 mod transient;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     custody::{ProtectedFileStorage, TransientLimits},
     error::Result,
     manager::{Event, SendFileOptions},
@@ -21,7 +21,7 @@ use tracing::instrument::WithSubscriber;
 use transient::*;
 fn collector<S: Storage + 'static>(
     manager: &Transient<S>,
-) -> Arc<Mutex<Vec<kiaro_secret_chat::manager::MessageReceived>>> {
+) -> Arc<Mutex<Vec<grammers_secret_chat::manager::MessageReceived>>> {
     let events = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&events);
     manager

@@ -1,15 +1,14 @@
 //! Reproduce the bundled SDK supplement from a verified official source checkout.
-#![forbid(unsafe_code)]
-
+use crate::common::{Level, file_log};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
+    ffi::OsString,
     path::{Path, PathBuf},
     process::ExitCode,
 };
-mod common;
-use common::{Level, file_log};
-const USAGE: &str = "Usage: prepare-sdk --source OFFICIAL_CHECKOUT --output NEW_DIRECTORY";
+const USAGE: &str =
+    "Usage: grammers-secret-chat prepare-sdk --source OFFICIAL_CHECKOUT --output NEW_DIRECTORY";
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,9 +18,10 @@ struct Upstream {
     sha256: BTreeMap<String, String>,
 }
 fn verify(source: &Path) -> Result<(), ()> {
-    let manifest: Upstream =
-        serde_json::from_str(include_str!("../../vendor/grammers/upstream-hashes.json"))
-            .map_err(|_| ())?;
+    let manifest: Upstream = serde_json::from_str(include_str!(
+        "../../../vendor/grammers/upstream-hashes.json"
+    ))
+    .map_err(|_| ())?;
     if manifest.repository != "https://codeberg.org/Lonami/grammers"
         || manifest.revision.len() != 40
         || !manifest
@@ -55,8 +55,7 @@ fn write_bundle(target: &Path) -> Result<(), ()> {
     }
     Ok(())
 }
-fn run() -> Result<(), (&'static str, u8)> {
-    let mut args = std::env::args_os().skip(1);
+fn prepare(mut args: impl Iterator<Item = OsString>) -> Result<(), (&'static str, u8)> {
     let mut source: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
@@ -66,7 +65,10 @@ fn run() -> Result<(), (&'static str, u8)> {
                 return Ok(());
             }
             Some("--version" | "-V") if source.is_none() && output.is_none() => {
-                println!("prepare-sdk {}", env!("CARGO_PKG_VERSION"));
+                println!(
+                    "grammers-secret-chat prepare-sdk {}",
+                    env!("CARGO_PKG_VERSION")
+                );
                 return Ok(());
             }
             Some("--source") if source.is_none() => {
@@ -107,13 +109,13 @@ fn run() -> Result<(), (&'static str, u8)> {
     println!("Verified official grammers source and prepared the Rust SDK supplement.");
     Ok(())
 }
-fn main() -> ExitCode {
-    common::with_log("prepare-sdk", || match run() {
+pub(super) fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
+    match prepare(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err((message, code)) => {
             eprintln!("ERROR: {message}.");
             file_log(Level::Error, format_args!("{message} exit_code={code}"));
             ExitCode::from(code)
         }
-    })
+    }
 }

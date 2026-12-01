@@ -4,7 +4,7 @@ mod account;
 pub mod cases;
 mod pump;
 pub use account::{Account, Config};
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     chat::ChatState,
     manager::{Event, MessageReceived},
     media::FileSource,
@@ -41,7 +41,9 @@ pub fn nonce() -> TestResult<String> {
         )?;
         return Ok(code);
     }
-    Ok(hex::encode(kiaro_secret_chat::crypto::random_bytes::<6>()?))
+    Ok(hex::encode(
+        grammers_secret_chat::crypto::random_bytes::<6>()?,
+    ))
 }
 pub async fn received(account: &Account, id: i32, expected: &str) -> TestResult<MessageReceived> {
     let event=account.recorder.wait_for("MessageReceived",HUMAN,|event|matches!(event,Event::MessageReceived(message) if message.chat_id==id&&message.text.contains(expected))).await?;
@@ -96,7 +98,7 @@ pub async fn rekey_pair(a: &Account, b: &Account, id: i32) -> TestResult {
                 && !aa.exchange_in_progress
                 && !bb.exchange_in_progress
             {
-                return Ok::<(), kiaro_secret_chat::error::Error>(());
+                return Ok::<(), grammers_secret_chat::error::Error>(());
             }
             tokio::select! {
                 () = changed_a => (),

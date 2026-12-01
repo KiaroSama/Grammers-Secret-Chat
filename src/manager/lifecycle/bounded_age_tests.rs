@@ -52,13 +52,13 @@ async fn partial_pause_failure_still_cancels_committed_chat() {
             let entered = running.clone();
             async move {
                 entered.fetch_add(1, Ordering::AcqRel);
-                std::future::pending::<kiaro_secret_chat::error::Result<()>>().await
+                std::future::pending::<grammers_secret_chat::error::Result<()>>().await
             }
         },
         move |event| {
             let done = done.clone();
             async move {
-                if let kiaro_secret_chat::manager::Event::MessageReceived(message) = event {
+                if let grammers_secret_chat::manager::Event::MessageReceived(message) = event {
                     done.lock().unwrap().push(message.chat_id);
                 }
                 Ok(())

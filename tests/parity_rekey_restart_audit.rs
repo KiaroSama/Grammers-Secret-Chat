@@ -4,11 +4,11 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
-use kiaro_secret_chat::protocol::{AcceptedMessage, ChatRole, KeyLifecycleState};
-use kiaro_secret_chat::runtime_modes::PersistentSecretChatManager;
-use kiaro_secret_chat::storage_backend::{FileStorage, PersistedChatRecord};
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
+use grammers_secret_chat::protocol::{AcceptedMessage, ChatRole, KeyLifecycleState};
+use grammers_secret_chat::runtime_modes::PersistentSecretChatManager;
+use grammers_secret_chat::storage_backend::{FileStorage, PersistedChatRecord};
 use tempfile::tempdir;
 
 const CHAT_ID: i32 = 57;
@@ -131,7 +131,7 @@ fn dh_prime() -> Vec<u8> {
 
 #[test]
 fn late_previous_key_frame_does_not_increment_messages_since_rekey() {
-    use kiaro_secret_chat::{
+    use grammers_secret_chat::{
         Serializable,
         chat::{Chat, ChatState, Exchange},
         crypto::{Direction, SharedKey, encrypt_frame},

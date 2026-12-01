@@ -1,20 +1,12 @@
-#![forbid(unsafe_code)]
-
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-#[path = "common/atomic.rs"]
-mod atomic;
-mod common;
-use common::{Level, diagnostic, log};
+use crate::common::{Level, atomic, diagnostic, log};
 
-const USAGE: &str = "Usage: generate-schema [--schema PATH] [--out JSON_PATH | --output RUST_PATH] [--check] [--debug]\n\nGenerates a deterministic constructor manifest (--out, the default) or a standalone Rust schema module (--output). Rust generation uses the bundled schema unless --schema is supplied and requires rustfmt on PATH. --check validates existing output without changing it.";
+const USAGE: &str = "Usage: grammers-secret-chat generate-schema [--schema PATH] [--out JSON_PATH | --output RUST_PATH] [--check] [--debug]\n\nGenerates a deterministic constructor manifest (--out, the default) or a standalone Rust schema module (--output). Rust generation uses the bundled schema unless --schema is supplied and requires rustfmt on PATH. --check validates existing output without changing it.";
 
-fn main() -> ExitCode {
-    common::with_log("generate-schema", run)
-}
-
-fn run() -> ExitCode {
+pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
     let mut schema_path = PathBuf::from("schema/end-to-end.tl");
     let mut out_path = PathBuf::from("schema/secret_tl.generated.json");
     let mut check_only = false;
@@ -23,7 +15,6 @@ fn run() -> ExitCode {
     let mut manifest_explicit = false;
     let mut rust_output = None;
 
-    let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_str().unwrap_or_default() {
             "--help" | "-h" => {
@@ -31,7 +22,10 @@ fn run() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             "--version" | "-V" => {
-                println!("generate-schema {}", env!("CARGO_PKG_VERSION"));
+                println!(
+                    "grammers-secret-chat generate-schema {}",
+                    env!("CARGO_PKG_VERSION")
+                );
                 return ExitCode::SUCCESS;
             }
             "--debug" => debug = true,
@@ -80,7 +74,7 @@ fn run() -> ExitCode {
         return ExitCode::from(2);
     }
     let loaded = if rust_output.is_some() && !schema_explicit {
-        Ok(include_str!("../../schema/end-to-end.tl").to_owned())
+        Ok(include_str!("../../../schema/end-to-end.tl").to_owned())
     } else {
         std::fs::read_to_string(&schema_path)
     };
@@ -102,7 +96,7 @@ fn run() -> ExitCode {
             "Loaded schema input; constructor bodies are not logged",
         );
     }
-    let inspected = match kiaro_secret_chat::ported::tool_generate_schema::inspect_checked_schema(
+    let inspected = match grammers_secret_chat::ported::tool_generate_schema::inspect_checked_schema(
         source.clone(),
     ) {
         Ok(v) => v,
@@ -195,7 +189,7 @@ fn generate_rust(source: &str, target: &std::path::Path, check: bool) -> ExitCod
         let mut input = tempfile::NamedTempFile::new().map_err(|_| ())?;
         input.write_all(source.as_bytes()).map_err(|_| ())?;
         input.flush().map_err(|_| ())?;
-        kiaro_secret_chat::schema_generator::Generator::default()
+        grammers_secret_chat::schema_generator::Generator::default()
             .generate(input.path(), target, check)
             .map_err(|_| ())
     })();

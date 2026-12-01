@@ -1,21 +1,14 @@
-#![forbid(unsafe_code)]
-
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use serde_json::Map;
 
-mod common;
-use common::{Level, diagnostic, log};
+use crate::common::{Level, diagnostic, log};
 
-const USAGE: &str = "Usage: check-test-matrix RECORDS --expect-legs N LEG [LEG ...] [--debug]\n\nValidates archived Python-baseline JUnit evidence and its declared live-test skips.\nThe current Rust CI matrix uses Cargo tests and does not produce this legacy evidence.";
+const USAGE: &str = "Usage: grammers-secret-chat check-test-matrix RECORDS --expect-legs N LEG [LEG ...] [--debug]\n\nValidates archived Python-baseline JUnit evidence and its declared live-test skips.\nThe current Rust CI matrix uses Cargo tests and does not produce this legacy evidence.";
 
-fn main() -> ExitCode {
-    common::with_log("check-test-matrix", run)
-}
-
-fn run() -> ExitCode {
-    let mut args = std::env::args_os().skip(1);
+pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
     let Some(records_arg) = args.next() else {
         log(Level::Error, USAGE);
         return ExitCode::from(2);
@@ -26,7 +19,10 @@ fn run() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         "--version" | "-V" => {
-            println!("check-test-matrix {}", env!("CARGO_PKG_VERSION"));
+            println!(
+                "grammers-secret-chat check-test-matrix {}",
+                env!("CARGO_PKG_VERSION")
+            );
             return ExitCode::SUCCESS;
         }
         _ if records_arg.as_encoded_bytes().starts_with(b"-") => {
@@ -132,7 +128,7 @@ fn run() -> ExitCode {
         );
     }
 
-    match kiaro_secret_chat::ported::tool_check_test_matrix::validate(
+    match grammers_secret_chat::ported::tool_check_test_matrix::validate(
         serde_json::Value::Object(artifacts),
         legs,
         expected_count,

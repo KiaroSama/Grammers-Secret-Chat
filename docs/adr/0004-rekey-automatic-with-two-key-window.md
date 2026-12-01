@@ -27,4 +27,4 @@ new one is confirmed by a message from the peer AND no gap is open, then discard
 
 ## Rust implementation note
 
-[Native rekeying](../../src/rekey.rs) and the [ported runtime](../../src/ported/rekey.rs) keep sequence counters across rekeys and retain the previous key through cutover. See [the protocol reference](../protocol-reference.md#41-trigger) for the trigger conditions.
+The [Rust rekey implementation](../../src/rekey.rs) keeps sequence counters across rekeys and retains the previous key through cutover. See [the protocol reference](../protocol-reference.md#41-trigger) for the trigger conditions.

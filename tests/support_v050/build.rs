@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 #[allow(dead_code)]
-#[path = "../../src/bin/matrix-evidence.rs"]
+#[path = "../../src/bin/cli/matrix_evidence/mod.rs"]
 mod gate;
 
 use std::collections::BTreeMap;
@@ -62,9 +62,9 @@ fn current_matrix_accepts_collected_windows_contract_ignores() {
     let folder = tempfile::tempdir().unwrap();
     let (records, manifest) = current_fixture(folder.path());
     let result = gate::run([
-        records.to_string_lossy().into_owned(),
+        records.as_os_str().to_owned(),
         "--current-manifest".into(),
-        manifest.to_string_lossy().into_owned(),
+        manifest.as_os_str().to_owned(),
     ]);
     assert!(
         result.is_ok(),
@@ -99,9 +99,9 @@ fn current_matrix_rejects_platform_ignores_on_linux_and_absence_instead_of_ignor
     std::fs::copy(&windows, &linux).unwrap();
     let arguments = || {
         [
-            records.to_string_lossy().into_owned(),
+            records.as_os_str().to_owned(),
             "--current-manifest".into(),
-            manifest.to_string_lossy().into_owned(),
+            manifest.as_os_str().to_owned(),
         ]
     };
     assert!(
@@ -124,9 +124,10 @@ fn current_matrix_rejects_platform_ignores_on_linux_and_absence_instead_of_ignor
 fn standalone_rust_schema_cli_works_outside_checkout_and_keeps_json_compatibility() {
     let folder = tempfile::tempdir().unwrap();
     let output = folder.path().join("generated.rs");
-    let binary = env!("CARGO_BIN_EXE_generate-schema");
+    let binary = env!("CARGO_BIN_EXE_grammers-secret-chat");
     let run = |extra: &[&str]| {
         std::process::Command::new(binary)
+            .arg("generate-schema")
             .current_dir(folder.path())
             .arg("--output")
             .arg(&output)
@@ -149,6 +150,7 @@ fn standalone_rust_schema_cli_works_outside_checkout_and_keeps_json_compatibilit
     assert_eq!(std::fs::read(&output).unwrap(), b"// caller modification\n");
     let json = folder.path().join("schema.json");
     let result = std::process::Command::new(binary)
+        .arg("generate-schema")
         .arg("--schema")
         .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/end-to-end.tl"))
         .arg("--out")
@@ -181,9 +183,9 @@ fn current_matrix_requires_every_offline_case_to_run_on_at_least_one_leg() {
     std::fs::write(&manifest, serde_json::to_vec(&value).unwrap()).unwrap();
     assert!(
         gate::run([
-            records.to_string_lossy().into_owned(),
+            records.as_os_str().to_owned(),
             "--current-manifest".into(),
-            manifest.to_string_lossy().into_owned(),
+            manifest.as_os_str().to_owned(),
         ])
         .is_err(),
         "an offline testcase cannot stay mapped while being excluded from every execution leg"

@@ -1,5 +1,5 @@
-use kiaro_secret_chat::export::serialize_json_string;
-use kiaro_secret_chat::ported::tdexport_json_serialize::serialize_bytes;
+use grammers_secret_chat::export::serialize_json_string;
+use grammers_secret_chat::ported::tdexport_json_serialize::serialize_bytes;
 
 #[test]
 fn json_string_roundtrips_every_control_and_unicode_separator() {

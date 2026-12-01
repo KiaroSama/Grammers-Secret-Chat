@@ -21,7 +21,8 @@ fn cli_logger_writes_utc_file_handles_collision_spaces_and_readonly_fallback() {
         fs::write(logs.join(name), b"existing log").unwrap();
     }
     let run = |path: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_generate-schema"))
+        Command::new(env!("CARGO_BIN_EXE_grammers-secret-chat"))
+            .arg("generate-schema")
             .current_dir(temporary.path())
             .env("KIARO_LOG_DIR", path)
             .arg("--version")
@@ -101,7 +102,8 @@ fn prepare_sdk_creates_missing_parent_and_keeps_renamed_stage() {
     let parent = temporary.path().join("missing parent").join("nested");
     let output = parent.join("prepared SDK");
     assert!(!parent.exists());
-    let result = Command::new(env!("CARGO_BIN_EXE_prepare-sdk"))
+    let result = Command::new(env!("CARGO_BIN_EXE_grammers-secret-chat"))
+        .arg("prepare-sdk")
         .current_dir(temporary.path())
         .env("KIARO_LOG_DIR", temporary.path().join("logs"))
         .arg("--source")
@@ -136,7 +138,8 @@ fn matrix_evidence_accepts_native_coverage_path_and_redacts_its_input() {
     let name = "coverage.json";
     let coverage = temporary.path().join(name);
     fs::write(&coverage, b"caller-private-fixture-marker").unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_matrix-evidence"))
+    let result = Command::new(env!("CARGO_BIN_EXE_grammers-secret-chat"))
+        .arg("matrix-evidence")
         .current_dir(temporary.path())
         .env("KIARO_LOG_DIR", &logs)
         .arg("--coverage")
@@ -148,6 +151,9 @@ fn matrix_evidence_accepts_native_coverage_path_and_redacts_its_input() {
     assert!(stderr.contains("Rust matrix evidence rejected:"));
     assert!(!stderr.contains("could not be read"));
     let entry = fs::read_dir(logs).unwrap().next().unwrap().unwrap();
+    let name = entry.file_name();
+    let name = name.to_str().unwrap();
+    assert!(name.starts_with("matrix-evidence_") && name.ends_with("_UTC.log"));
     let log = fs::read_to_string(entry.path()).unwrap();
     assert!(log.contains("[ERROR] [matrix-evidence] Rust matrix evidence rejected\n"));
     assert!(!log.contains("caller-private-fixture-marker"));
@@ -156,7 +162,7 @@ fn matrix_evidence_accepts_native_coverage_path_and_redacts_its_input() {
 
 #[test]
 fn ported_json_date_preserves_system_local_timestamp_and_rejects_out_of_range() {
-    use kiaro_secret_chat::ported::tdexport_json_serialize::serialize_date;
+    use grammers_secret_chat::ported::tdexport_json_serialize::serialize_date;
 
     for seconds in [0, 1_767_225_600, 1_782_864_000] {
         let local = jiff::Timestamp::from_second(seconds)

@@ -3,7 +3,7 @@
 mod seeded;
 #[path = "support_manager/mod.rs"]
 mod support;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Deserializable,
     enums::{DecryptedMessage, DecryptedMessageMedia},
     manager::{Event, Options, SecretChatManager, SendFileOptions},
@@ -34,13 +34,15 @@ async fn negotiated(layer: i32) {
         .outgoing
         .frame
         .clone();
-    let plain = kiaro_secret_chat::crypto::decrypt_frame(
-        &kiaro_secret_chat::crypto::SharedKey::from_slice(&[7; 256]).unwrap(),
+    let plain = grammers_secret_chat::crypto::decrypt_frame(
+        &grammers_secret_chat::crypto::SharedKey::from_slice(&[7; 256]).unwrap(),
         &wire,
-        kiaro_secret_chat::crypto::Direction::Initiator,
+        grammers_secret_chat::crypto::Direction::Initiator,
     )
     .unwrap();
-    let message = kiaro_secret_chat::framing::unwrap(&plain).unwrap().message;
+    let message = grammers_secret_chat::framing::unwrap(&plain)
+        .unwrap()
+        .message;
     let media = match message {
         DecryptedMessage::Message(message) => message.media.unwrap(),
         DecryptedMessage::Legacy36b091de(message) => message.media.unwrap(),
@@ -142,7 +144,8 @@ async fn native_reference_passes_file_dc_and_rejects_bad_fingerprint_before_down
 }
 fn bad_voice_mime(mime: &str) {
     assert!(
-        kiaro_secret_chat::media::resolve_kind(Some(MediaKind::VoiceNote), mime, "", &[]).is_err()
+        grammers_secret_chat::media::resolve_kind(Some(MediaKind::VoiceNote), mime, "", &[])
+            .is_err()
     );
 }
 #[test]
@@ -204,7 +207,7 @@ fn service_event_debug_omits_action_representation() {
     let event = Event::ServiceActionReceived {
         chat_id: 1,
         action_name: "action".into(),
-        action: kiaro_secret_chat::types::DecryptedMessageActionRequestKey {
+        action: grammers_secret_chat::types::DecryptedMessageActionRequestKey {
             exchange_id: 7,
             g_a: sentinel.as_bytes().to_vec(),
         }

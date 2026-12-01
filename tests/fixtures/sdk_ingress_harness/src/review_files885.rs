@@ -1,4 +1,4 @@
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     grammers_client::Client,
     grammers_session::{Session, storages::MemorySession},
 };

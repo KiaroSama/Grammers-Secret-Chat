@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     files::{FileKey, decrypt_file},
     media::EncryptingReader,
 };

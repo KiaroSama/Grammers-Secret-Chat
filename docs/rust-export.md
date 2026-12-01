@@ -1,5 +1,7 @@
 # Native Rust Desktop-compatible export
 
+Cargo enables `desktop-export` by default. For a dependency with `default-features = false`, enable `features = ["desktop-export"]` to use the `export` module and its native JPEG encoder.
+
 The `export` module implements Telegram Desktop chat-export models, HTML and JSON renderers, file naming, media admission, thumbnails and the single-chat request flow. Its independent migration fixtures retain the v7.2.10 baseline; relevant export changes through v7.4.4 are applied explicitly. The application API and tests are Rust; JPEG encoding links the pinned native `mozjpeg` C library. Generated HTML retains Desktop's static CSS, JavaScript and 42 PNG assets as output data. Python and Qt are not runtime dependencies.
 
 The migration ledger maps all 683 original exporter and saved-export scenarios to individual Rust cases. Independent fixtures retain complete baseline byte output and filesystem effects from the original scenarios. Explicit overlays identify intentional upstream updates and native corrections without replacing those baseline records. The Rust dispatchers invoke the actual model and rendering functions. Stateful writer, request, retry and archive-preservation checks run directly against native implementations.
@@ -11,7 +13,7 @@ Use `manager.export_saved_messages(chat_id, destination, &self_user, &peer_user,
 For archive readers outside the manager:
 
 ```rust,no_run
-use kiaro_secret_chat::export::{Format, Settings, User, export_saved_records};
+use grammers_secret_chat::export::{Format, Settings, User, export_saved_records};
 use std::path::Path;
 
 fn example(records: &[serde_json::Value]) -> Result<(), Box<dyn std::error::Error>> {

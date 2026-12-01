@@ -7,7 +7,7 @@ use std::{
     str::FromStr,
 };
 
-use grammers_crypto::aes::{ige_decrypt, ige_encrypt};
+use crate::aes_ige::{IgeDecryptor, IgeEncryptor};
 use grammers_tl_types as tl;
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
@@ -129,12 +129,7 @@ pub fn md5_digest(input: &[u8]) -> [u8; 16] {
 /// Telegram's secret-file fingerprint is the XOR of the first two little-endian
 /// words of MD5(key || iv). It binds only the key and IV, never the file bytes.
 pub fn compute_file_key_fingerprint(key: &[u8; 32], iv: &[u8; 32]) -> i32 {
-    let mut input = Zeroizing::new([0; 64]);
-    input[..32].copy_from_slice(key);
-    input[32..].copy_from_slice(iv);
-    let digest = Zeroizing::new(md5_digest(&input[..]));
-    let words = digest.as_chunks::<4>().0;
-    (u32::from_le_bytes(words[0]) ^ u32::from_le_bytes(words[1])) as i32
+    crate::files::FileKey::new(key, iv).map_or_else(|_| unreachable!(), |key| key.fingerprint())
 }
 
 pub fn encrypt_media_payload(
@@ -233,8 +228,8 @@ fn transform(
     encrypt: bool,
 ) -> Result<(), SecretChatError> {
     let mut remaining = plaintext_size;
-    let mut iv = Zeroizing::new(key.iv);
-    let mut previous = Zeroizing::new([0; BLOCK]);
+    let mut encryptor = encrypt.then(|| IgeEncryptor::new(&key.key, &key.iv));
+    let mut decryptor = (!encrypt).then(|| IgeDecryptor::new(&key.key, &key.iv));
     let mut buffer = Zeroizing::new(vec![0; CHUNK.min(padded_size(remaining)? as usize)]);
     while remaining != 0 {
         let count = remaining.min(CHUNK as u64) as usize;
@@ -244,18 +239,11 @@ fn transform(
         source
             .read_exact(&mut piece[..read])
             .map_err(|_| message_rejected("could not read complete media payload"))?;
-        let last = aligned - BLOCK;
-        if encrypt {
+        if let Some(cipher) = &mut encryptor {
             random_fill(&mut piece[count..])?;
-            previous.copy_from_slice(&piece[last..]);
-            ige_encrypt(piece, &key.key, &iv);
-            iv[..BLOCK].copy_from_slice(&piece[last..]);
-            iv[BLOCK..].copy_from_slice(&previous[..]);
-        } else {
-            previous.copy_from_slice(&piece[last..]);
-            ige_decrypt(piece, &key.key, &iv);
-            iv[..BLOCK].copy_from_slice(&previous[..]);
-            iv[BLOCK..].copy_from_slice(&piece[last..]);
+            cipher.encrypt_in_place(piece);
+        } else if let Some(cipher) = &mut decryptor {
+            cipher.decrypt_in_place(piece);
         }
         let write = if encrypt { aligned } else { count };
         destination

@@ -6,16 +6,22 @@
         "path": "src/lib.rs"
       },
       {
-        "path": "src/bin/matrix-evidence.rs"
+        "path": "src/bin/grammers-secret-chat.rs"
       },
       {
-        "path": "src/bin/migration-audit.rs"
+        "path": "src/bin/cli/mod.rs"
+      },
+      {
+        "path": "src/bin/cli/matrix_evidence/mod.rs"
+      },
+      {
+        "path": "src/bin/cli/migration_audit/mod.rs"
       },
       {
         "path": "build.rs"
       },
       {
-        "path": "src/bin/check-test-matrix.rs"
+        "path": "src/bin/cli/check_test_matrix.rs"
       },
       {
         "path": "src/bin/common/atomic.rs"
@@ -24,19 +30,19 @@
         "path": "src/bin/common/mod.rs"
       },
       {
-        "path": "src/bin/generate-schema.rs"
+        "path": "src/bin/cli/generate_schema.rs"
       },
       {
-        "path": "src/bin/matrix-evidence/coverage.rs"
+        "path": "src/bin/cli/matrix_evidence/coverage.rs"
       },
       {
-        "path": "src/bin/matrix-evidence/doctests.rs"
+        "path": "src/bin/cli/matrix_evidence/doctests.rs"
       },
       {
-        "path": "src/bin/migration-audit/partitions.rs"
+        "path": "src/bin/cli/migration_audit/partitions.rs"
       },
       {
-        "path": "src/bin/prepare-sdk.rs"
+        "path": "src/bin/cli/prepare_sdk.rs"
       },
       {
         "path": "src/ported/mod.rs"

@@ -1,7 +1,5 @@
-//! Pure-Rust lifted modules verified through rust-anything 5.0.1.
-//!
-//! Each submodule is lifted directly from its gated `rust/*-rs/src/port.rs`
-//! with all PyO3 FFI bindings and Python wrappers stripped.
+//! Compatibility modules for the former Rust ports. Shared operations use the
+//! native protocol and export implementations where the legacy contracts match.
 
 pub mod actions;
 #[allow(dead_code, clippy::all)]
@@ -55,8 +53,10 @@ pub mod tdexport_qt_jpeg;
 pub mod tdexport_qt_scale;
 #[allow(dead_code, clippy::all)]
 pub mod temporary;
+#[cfg(feature = "tools")]
 #[allow(dead_code, clippy::all)]
 pub mod tool_check_test_matrix;
+#[cfg(feature = "tools")]
 #[allow(dead_code, clippy::all)]
 pub mod tool_generate_schema;
 #[allow(dead_code, clippy::all)]

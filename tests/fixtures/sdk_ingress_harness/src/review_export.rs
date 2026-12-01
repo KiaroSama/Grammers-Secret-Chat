@@ -1,5 +1,5 @@
 //! Public SDK runtime regression paths through the existing offline I/O fixture.
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     export::{
         fetch_client::{ExportClient, FetchError},
         grammers_client::GrammersExportClient,

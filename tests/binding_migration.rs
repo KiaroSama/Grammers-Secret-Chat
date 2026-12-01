@@ -2,24 +2,24 @@
 
 use std::{fs, path::Path};
 
-use kiaro_secret_chat::binding_migration::{
+use grammers_secret_chat::binding_migration::{
     BindingOwnershipProof, LegacyAuthorizationBinding, MigrationSummary,
     migrate_chat_store_v1_to_v2, migrate_custody_store_v1_to_v2, migrate_ingress_store_v1_to_v2,
     migrate_v1_enc_store_to_v2, migrate_v1_json_store_to_v2,
 };
-use kiaro_secret_chat::custody::{
+use grammers_secret_chat::custody::{
     CustodyBackend, CustodyMode, CustodyRecord, CustodyStore, StoreCustodyLimits,
 };
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::ingress::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::ingress::{
     CommitReplayStatus, DurableIngressController, EncryptedIngressStore, IngressLimits,
     IngressOrigin, IngressUpdate,
 };
-use kiaro_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
-use kiaro_secret_chat::protocol::{ChatRole, encrypt_frame, wrap_frame};
-use kiaro_secret_chat::runtime_modes::{PersistentSecretChatManager, StrongSecretChatManager};
-use kiaro_secret_chat::storage_backend::{FileStorage, PersistedChatRecord, SecretChatStore};
-use kiaro_secret_chat::{
+use grammers_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
+use grammers_secret_chat::protocol::{ChatRole, encrypt_frame, wrap_frame};
+use grammers_secret_chat::runtime_modes::{PersistentSecretChatManager, StrongSecretChatManager};
+use grammers_secret_chat::storage_backend::{FileStorage, PersistedChatRecord, SecretChatStore};
+use grammers_secret_chat::{
     binding::AuthorizationBinding,
     chat::{Chat, ChatState},
     custody::{
@@ -417,9 +417,9 @@ fn historical_ingress_fixture(path: &Path, old: &LegacyAuthorizationBinding) -> 
 
     let digest = old.fingerprint();
     let mut state = historical_state(digest.clone(), StoreMode::Ingress)?;
-    let mut boxes = kiaro_secret_chat::grammers_session::updates::MessageBoxes::new();
+    let mut boxes = grammers_secret_chat::grammers_session::updates::MessageBoxes::new();
     boxes.set_state(
-        kiaro_secret_chat::grammers_tl_types::types::updates::State {
+        grammers_secret_chat::grammers_tl_types::types::updates::State {
             pts: 10,
             qts: 40,
             date: 123,
@@ -430,8 +430,8 @@ fn historical_ingress_fixture(path: &Path, old: &LegacyAuthorizationBinding) -> 
     let checkpoint = boxes
         .durable_checkpoint()
         .map_err(|_| "invalid fixture checkpoint")?;
-    use kiaro_secret_chat::grammers_session::updates::{UpdatesLike, durable};
-    use kiaro_secret_chat::grammers_tl_types::types;
+    use grammers_secret_chat::grammers_session::updates::{UpdatesLike, durable};
+    use grammers_secret_chat::grammers_tl_types::types;
     let receipt = durable::encode_live(&UpdatesLike::Updates(
         types::Updates {
             updates: vec![
@@ -510,7 +510,7 @@ fn historical_encrypted_store_only_opens_after_explicit_rebinding() -> TestResul
     limits.batch_bytes = 4096;
     let journal = DurableIngress::new(reopened, limits)?;
     let boxes =
-        kiaro_secret_chat::grammers_session::updates::MessageBoxes::from_durable_checkpoint(
+        grammers_secret_chat::grammers_session::updates::MessageBoxes::from_durable_checkpoint(
             &journal.checkpoint()?,
         )
         .map_err(|_| "invalid restored checkpoint")?;

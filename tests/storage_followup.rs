@@ -2,10 +2,10 @@ use std::path::Path;
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
-use kiaro_secret_chat::custody::{
+use grammers_secret_chat::custody::{
     CustodyBackend, CustodyMode, CustodyRecord, CustodyStore, StoreCustodyLimits,
 };
-use kiaro_secret_chat::ingress::{
+use grammers_secret_chat::ingress::{
     CommitReplayStatus, DurableIngressController, EncryptedIngressStore, IngressLimits,
     IngressOrigin, IngressUpdate,
 };
@@ -37,7 +37,7 @@ fn update(order: i64) -> IngressUpdate {
 
 fn restore(
     path: &Path,
-) -> Result<DurableIngressController, kiaro_secret_chat::errors::SecretChatError> {
+) -> Result<DurableIngressController, grammers_secret_chat::errors::SecretChatError> {
     DurableIngressController::restore(
         "owner",
         EncryptedIngressStore::open(path, KEY).unwrap(),

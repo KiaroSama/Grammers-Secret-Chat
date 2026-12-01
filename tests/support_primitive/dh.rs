@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, dead_code)]
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     crypto::{self, SharedKey},
     dh::{self, DhConfig, SecretExponent},
     error::{DhFailure, Error},

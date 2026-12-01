@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     error::{ExportError, Result},
     format::DateContext,
     html_rich::{RichMediaCallbacks, render_rich_message},

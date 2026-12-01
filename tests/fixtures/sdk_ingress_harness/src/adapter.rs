@@ -9,7 +9,7 @@ mod media;
 mod media_binding;
 #[path = "adapter_server.rs"]
 pub mod server;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Serializable,
     chat::{Chat, ChatState, DhRecord},
     crypto::SharedKey,

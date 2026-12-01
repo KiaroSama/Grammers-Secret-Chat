@@ -76,12 +76,12 @@ fn pow(base: BigInt, exp: BigInt, modulus: BigInt) -> Result<BigInt, String> {
         };
         let odd = Option::<Odd<BoxedUint>>::from(Odd::new(decode(&m)?))
             .ok_or("ValueError: 2048-bit modulus must be odd")?;
-        BigInt::from_bytes_be(
-            Sign::Plus,
-            &decode(&reduced)?
-                .pow_mod(&decode(&exp)?, &odd)
-                .to_be_bytes(),
-        )
+        let mut exponent = Zeroizing::new([0; 256]);
+        let encoded = Zeroizing::new(exp.magnitude().to_bytes_be());
+        exponent[256 - encoded.len()..].copy_from_slice(&encoded);
+        let result =
+            crate::dh::modexp_2048(decode(&reduced)?, &exponent, &BoxedMontyParams::new(odd));
+        BigInt::from_bytes_be(Sign::Plus, &result[..])
     } else {
         reduced.modpow(&BigInt::from(exp.magnitude().clone()), &m)
     };
@@ -98,11 +98,10 @@ fn refusal(reason: &str, chat_id: Option<i64>) -> serde_json::Value {
 
 /// Port of `generate_secret` (`rust/adapters/handshake_adapter.py:19`).
 pub fn generate_secret() -> Result<serde_json::Value, String> {
-    let mut entropy = [0u8; SECRET_BITS / 8];
-    getrandom::fill(&mut entropy).map_err(|_| "RuntimeError: OS randomness unavailable")?;
-    entropy[0] |= 128;
-    let value = num_bigint::BigUint::from_bytes_be(&entropy);
-    Ok(json!({"bits":value.bits(),"positive":value.bits() > 0}))
+    let secret = crate::dh::SecretExponent::generate()
+        .map_err(|_| "RuntimeError: OS randomness unavailable")?;
+    let bits = SECRET_BITS - secret.expose()[0].leading_zeros() as usize;
+    Ok(json!({"bits": bits, "positive": true}))
 }
 
 /// Port of `public_value` (`rust/adapters/handshake_adapter.py:24`).
@@ -120,18 +119,8 @@ pub fn shared_key(
     chat_id: Option<i64>,
 ) -> Result<serde_json::Value, String> {
     let (peer, p) = (integer(&peer_value), integer(&p));
-    if peer <= BigInt::from(1u8) || peer >= &p - 1u8 {
-        return Ok(refusal(
-            "the peer's public value is outside 1 < value < p-1",
-            chat_id,
-        ));
-    }
-    let floor = BigInt::from(1u8) << (SECRET_BITS - 64);
-    if peer < floor || peer > &p - &floor {
-        return Ok(refusal(
-            "the peer's public value is outside 2^1984 <= value <= p - 2^1984, the range small-subgroup and edge values fall into",
-            chat_id,
-        ));
+    if let Some(reason) = super::dh::peer_refusal(&peer, &p) {
+        return Ok(refusal(reason, chat_id));
     }
     let result = pow(peer, integer(&secret), p)?;
     let (_, bytes) = result.to_bytes_be();
@@ -150,7 +139,16 @@ pub fn verify_fingerprint(
     key: Vec<u8>,
     claimed: i64,
 ) -> Result<serde_json::Value, String> {
-    if bool::from(Sha1::digest(&key)[12..20].ct_eq(&claimed.to_le_bytes())) {
+    let key = Zeroizing::new(key);
+    let actual = if let Ok(key) = <&[u8; 256]>::try_from(key.as_slice()) {
+        crate::crypto::key_fingerprint(key).to_le_bytes()
+    } else {
+        // The frozen oracle also hashes keys that are not 256 bytes long.
+        let mut value = [0; 8];
+        value.copy_from_slice(&Sha1::digest(&key[..])[12..20]);
+        value
+    };
+    if bool::from(actual.ct_eq(&claimed.to_le_bytes())) {
         return Ok(json!({"ok":null}));
     }
     Ok(refusal(
@@ -166,6 +164,11 @@ mod tests {
     #[test]
     fn retains_public_arithmetic_and_refuses_invalid_peer() -> Result<(), String> {
         assert_eq!(public_value(vec![2], vec![9], vec![23])?, "6");
+        let modulus = (BigInt::from(1u8) << 2047usize) + 1u8;
+        assert_eq!(
+            public_value(vec![2], vec![0], modulus.to_signed_bytes_be())?,
+            "1"
+        );
         assert_eq!(public_value(vec![2], vec![255], vec![23])?, "12");
         assert_eq!(
             shared_key(vec![1], vec![2], vec![23], None)?["error_type"],

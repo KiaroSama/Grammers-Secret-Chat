@@ -5,7 +5,7 @@ mod logging;
 mod seeded;
 #[path = "support_manager/mod.rs"]
 mod support;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     chat::ChatState,
     error::Error,
     manager::{Event, Options, RpcFailure, SecretChatManager, SendFileOptions},
@@ -160,7 +160,7 @@ async fn saving_text_or_negative_media_metadata_creates_no_destination() {
     .unwrap();
     pump(&a, &b, &w).await;
     let mut message = *events.lock().unwrap().last().unwrap().clone();
-    let Some(kiaro_secret_chat::enums::DecryptedMessageMedia::Document(media)) =
+    let Some(grammers_secret_chat::enums::DecryptedMessageMedia::Document(media)) =
         message.media.as_mut()
     else {
         panic!("expected document");

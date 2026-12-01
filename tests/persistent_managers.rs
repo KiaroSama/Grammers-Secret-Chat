@@ -4,18 +4,18 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use kiaro_secret_chat::custody::{CustodyStore, StoreCustodyLimits};
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::ingress::{
+use grammers_secret_chat::custody::{CustodyStore, StoreCustodyLimits};
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::ingress::{
     DurableIngressController, EncryptedIngressStore, IngressLimits, IngressOrigin, IngressUpdate,
 };
-use kiaro_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
-use kiaro_secret_chat::protocol::{ChatRole, ChatState};
-use kiaro_secret_chat::runtime_modes::{
+use grammers_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
+use grammers_secret_chat::protocol::{ChatRole, ChatState};
+use grammers_secret_chat::runtime_modes::{
     BoundedSecretChatManager, PersistentSecretChatManager, StrongSecretChatManager,
     TransientSecretChatManager,
 };
-use kiaro_secret_chat::storage_backend::{
+use grammers_secret_chat::storage_backend::{
     FileStorage, MemoryStorage, PersistedChatRecord, PersistedStoreSnapshot, ProtectedFileStorage,
     SecretChatStore,
 };

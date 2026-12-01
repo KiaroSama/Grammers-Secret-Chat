@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     files::*,
     format::*,
     model::{Document, File, FileLocation, SkipReason},

@@ -11,15 +11,14 @@ use std::collections::BTreeMap;
 pub fn serialize_string(value: &str) -> String {
     let mut result = String::new();
     for c in value.chars() {
-        match c {
-            '\n' | '\u{2028}' | '\u{2029}' => result.push_str("<br>"),
-            '"' => result.push_str("&quot;"),
-            '&' => result.push_str("&amp;"),
-            '\'' => result.push_str("&apos;"),
-            '<' => result.push_str("&lt;"),
-            '>' => result.push_str("&gt;"),
-            '\0'..='\u{1f}' => result.push_str(&format!("&#x{:02X};", u32::from(c))),
-            _ => result.push(c),
+        if matches!(c, '\u{2028}' | '\u{2029}') {
+            result.push_str("<br>");
+        } else if let Ok(byte) = u8::try_from(c)
+            && let Some(escape) = escape_byte(byte)
+        {
+            result.push_str(&escape);
+        } else {
+            result.push(c);
         }
     }
     result
@@ -390,19 +389,27 @@ impl WrapBase {
     }
 }
 
+fn escape_byte(byte: u8) -> Option<std::borrow::Cow<'static, str>> {
+    Some(match byte {
+        b'\n' => "<br>".into(),
+        b'"' => "&quot;".into(),
+        b'&' => "&amp;".into(),
+        b'\'' => "&apos;".into(),
+        b'<' => "&lt;".into(),
+        b'>' => "&gt;".into(),
+        0..=31 => format!("&#x{byte:02X};").into(),
+        _ => return None,
+    })
+}
+
 // Desktop escapes QByteArray controls without repairing split UTF-8 sequences.
 fn serialize_bytes(value: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     for &byte in value {
-        match byte {
-            b'\n' => out.extend_from_slice(b"<br>"),
-            b'"' => out.extend_from_slice(b"&quot;"),
-            b'&' => out.extend_from_slice(b"&amp;"),
-            b'\'' => out.extend_from_slice(b"&apos;"),
-            b'<' => out.extend_from_slice(b"&lt;"),
-            b'>' => out.extend_from_slice(b"&gt;"),
-            0..=31 => out.extend_from_slice(format!("&#x{byte:02X};").as_bytes()),
-            _ => out.push(byte),
+        if let Some(escape) = escape_byte(byte) {
+            out.extend_from_slice(escape.as_bytes());
+        } else {
+            out.push(byte);
         }
     }
     out

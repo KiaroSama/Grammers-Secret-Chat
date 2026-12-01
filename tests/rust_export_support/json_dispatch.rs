@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 //! Independent complete byte outputs from each unchanged Desktop JSON scenario.
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     format::DateContext,
     json_actions, json_message,
     json_rich::{self, RichSerializeContext},

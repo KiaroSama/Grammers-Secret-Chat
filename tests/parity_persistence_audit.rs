@@ -6,11 +6,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
-use kiaro_secret_chat::protocol::{ChatRole, SecretChat, decrypt_frame, encrypt_frame, wrap_frame};
-use kiaro_secret_chat::runtime_modes::{PersistentSecretChatManager, TransientSecretChatManager};
-use kiaro_secret_chat::storage_backend::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::manager::{BoxFuture, ManagerLimits, SecretTransport};
+use grammers_secret_chat::protocol::{
+    ChatRole, SecretChat, decrypt_frame, encrypt_frame, wrap_frame,
+};
+use grammers_secret_chat::runtime_modes::{
+    PersistentSecretChatManager, TransientSecretChatManager,
+};
+use grammers_secret_chat::storage_backend::{
     FileStorage, MemoryStorage, PersistedChatRecord, SecretChatStore,
 };
 use serde_json::json;
@@ -483,7 +487,7 @@ async fn transient_outgoing_text_uses_the_latest_authenticated_conversation_ttl(
             .await
             .unwrap();
         let body = decrypt_frame(&CHAT_KEY, &outgoing, 8).unwrap();
-        let decoded = kiaro_secret_chat::ported::schema_secret_tl::decode_object(
+        let decoded = grammers_secret_chat::ported::schema_secret_tl::decode_object(
             hex::encode(body),
             "DecryptedMessageLayer".into(),
             0,

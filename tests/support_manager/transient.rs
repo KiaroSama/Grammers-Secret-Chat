@@ -1,5 +1,5 @@
 use super::support::*;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     custody::{TransientLimits, TransientStorage},
     manager::{Options, SecretChatManager},
     storage::{MemoryStorage, Storage},

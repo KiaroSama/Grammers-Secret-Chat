@@ -1,7 +1,3 @@
-use aes::{
-    Aes256,
-    cipher::{Array, BlockCipherEncrypt, KeyInit},
-};
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -60,15 +56,11 @@ pub fn pad_payload(body: &[u8]) -> Result<Vec<u8>, SecretChatError> {
     })?;
     payload.extend_from_slice(&len_u32.to_le_bytes());
     payload.extend_from_slice(body);
-    let mut pad_len = MIN_PADDING_LEN;
-    while !(payload.len() + pad_len).is_multiple_of(16) {
-        pad_len += 1;
-    }
-    let mut padding = vec![0u8; pad_len];
-    getrandom::fill(&mut padding).map_err(|err| SecretChatError::EntropyUnavailable {
-        reason: err.to_string(),
+    crate::ported::crypto::pad_legacy(&mut payload).map_err(|err| {
+        SecretChatError::EntropyUnavailable {
+            reason: err.to_string(),
+        }
     })?;
-    payload.extend_from_slice(&padding);
     Ok(payload)
 }
 
@@ -79,38 +71,19 @@ pub fn encrypt_frame(shared_key: &[u8], body: &[u8], x: i64) -> Result<Vec<u8>, 
             reason: "serialized TL body length must be divisible by four".into(),
         });
     }
-    let fp = key_fingerprint(shared_key)?;
-    let mut padded = Zeroizing::new(pad_payload(body)?);
-    let msg_key = compute_msg_key(shared_key, &padded, x)?;
-    let (aes_key, aes_iv) = derive_keys(shared_key, &msg_key, x)?;
-    let aes_key = Zeroizing::new(aes_key);
-    let aes_iv = Zeroizing::new(aes_iv);
-    encrypt_ige_in_place(&mut padded, &aes_key, &aes_iv);
-    let mut frame = Vec::with_capacity(8 + 16 + padded.len());
-    frame.extend_from_slice(&fp.to_le_bytes());
-    frame.extend_from_slice(&msg_key);
-    frame.extend_from_slice(&padded);
-    Ok(frame)
-}
-
-pub(super) fn encrypt_ige_in_place(payload: &mut [u8], key: &[u8; 32], iv: &[u8; 32]) {
-    const BLOCK: usize = 16;
-    let cipher = Aes256::new(&Array::from(*key));
-    let mut previous_cipher = [0u8; BLOCK];
-    let mut previous_plain = [0u8; BLOCK];
-    previous_cipher.copy_from_slice(&iv[..BLOCK]);
-    previous_plain.copy_from_slice(&iv[BLOCK..]);
-    for chunk in payload.as_chunks_mut::<BLOCK>().0 {
-        let mut input = [0u8; BLOCK];
-        input.copy_from_slice(chunk);
-        let mut block = Array::from(std::array::from_fn(|i| input[i] ^ previous_cipher[i]));
-        cipher.encrypt_block(&mut block);
-        for i in 0..BLOCK {
-            chunk[i] = block[i] ^ previous_plain[i];
+    let key = crate::ported::crypto::checked_key(shared_key).map_err(|err| {
+        SecretChatError::ParameterRejected {
+            chat_id: None,
+            reason: sanitize_error_reason(&err),
         }
-        previous_plain = input;
-        previous_cipher.copy_from_slice(chunk);
-    }
+    })?;
+    let mut padded = Zeroizing::new(pad_payload(body)?);
+    crate::ported::crypto::encrypt_padded_native(&key, &mut padded, x).map_err(|err| {
+        SecretChatError::ParameterRejected {
+            chat_id: None,
+            reason: sanitize_error_reason(&err),
+        }
+    })
 }
 
 pub fn decrypt_frame(shared_key: &[u8], frame: &[u8], x: i64) -> Result<Vec<u8>, SecretChatError> {
@@ -128,7 +101,7 @@ pub fn wrap_frame(
     in_seq_no: i64,
     out_seq_no: i64,
 ) -> Result<Vec<u8>, SecretChatError> {
-    let mut random_bytes = [0u8; 31];
+    let mut random_bytes = [0u8; crate::framing::RANDOM_BYTES_LENGTH];
     getrandom::fill(&mut random_bytes).map_err(|err| SecretChatError::EntropyUnavailable {
         reason: err.to_string(),
     })?;

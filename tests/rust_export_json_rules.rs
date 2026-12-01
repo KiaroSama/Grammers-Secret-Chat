@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use kiaro_secret_chat::export::{
+use grammers_secret_chat::export::{
     error::ExportError,
     format::DateContext,
     json_message::serialize_message,
@@ -18,11 +18,13 @@ fn file_path_placeholders_and_unexpected_skip_reason() {
     };
     let message = Message {
         date: 1700000000,
-        reactions: vec![kiaro_secret_chat::export::model_message::Reaction {
-            recent: vec![kiaro_secret_chat::export::model_message::RecentReaction {
-                date: i64::MAX,
-                ..Default::default()
-            }],
+        reactions: vec![grammers_secret_chat::export::model_message::Reaction {
+            recent: vec![
+                grammers_secret_chat::export::model_message::RecentReaction {
+                    date: i64::MAX,
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         }],
         ..Default::default()

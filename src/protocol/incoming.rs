@@ -65,14 +65,23 @@ fn check_order(header: Header, peer_in: i64, out: i64, layer: i64) -> Result<(),
     }
 }
 
-fn neighbors(before: Header, after: Header) -> Result<(), &'static str> {
-    if before.in_seq_no > after.in_seq_no {
+pub(crate) fn check_sequence_neighbors(
+    before: (i64, i64),
+    after: (i64, i64),
+) -> Result<(), &'static str> {
+    if before.0 > after.0 {
         Err("the peer's counter contradicts a buffered neighboring message")
-    } else if before.layer > after.layer {
+    } else if before.1 > after.1 {
         Err("the wrapper layer contradicts a buffered neighboring message")
     } else {
         Ok(())
     }
+}
+
+pub(crate) fn sequence_gap_fits(current: i64, next: i64, pending: usize) -> bool {
+    let window = crate::sequence::MAX_RESEND_COUNT;
+    i128::from(next) - i128::from(current) <= i128::from(window)
+        && (next <= current || pending < window as usize)
 }
 
 impl SecretChat {
@@ -88,16 +97,14 @@ impl SecretChat {
             self.out_seq_no,
             self.wrapper_layer,
         )?;
+        let order = |frame: Header| (i64::from(frame.in_seq_no), i64::from(frame.layer));
         if let Some((_, before)) = self.pending_frames.range(..sequence).next_back() {
-            neighbors(before.header, header)?;
+            check_sequence_neighbors(order(before.header), order(header))?;
         }
         if let Some((_, after)) = self.pending_frames.range(sequence..).next() {
-            neighbors(header, after.header)?;
+            check_sequence_neighbors(order(header), order(after.header))?;
         }
-        let window = i64::from(crate::sequence::MAX_RESEND_COUNT);
-        if sequence - self.in_seq_no > window
-            || (sequence > self.in_seq_no && self.pending_frames.len() >= window as usize)
-        {
+        if !sequence_gap_fits(self.in_seq_no, sequence, self.pending_frames.len()) {
             return Err("the incoming gap exceeds the supported recovery window");
         }
         if sequence > self.in_seq_no

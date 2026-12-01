@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use kiaro_secret_chat::custody::{
+use grammers_secret_chat::custody::{
     CustodyBackend, CustodyMode, CustodyRecord, CustodyStore, StoreCustodyLimits,
 };
-use kiaro_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::errors::SecretChatError;
 
 #[test]
 fn custody_modes_enforce_explicit_selection_and_reject_cwd_fallback() {

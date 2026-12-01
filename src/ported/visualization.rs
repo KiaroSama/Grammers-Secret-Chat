@@ -3,25 +3,9 @@
 use serde_json::{Value, json};
 
 pub fn key_visualization(data: Vec<u8>) -> Result<Value, String> {
-    if data.len() != 36 {
-        return Err("ValueError: a key visualization value is exactly 36 bytes".into());
-    }
-    let rows: Vec<Vec<u8>> = data
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|bytes| {
-            bytes
-                .iter()
-                .flat_map(|byte| (0..4).map(move |pair| (byte >> (pair * 2)) & 3))
-                .collect()
-        })
-        .collect();
-    let hex: String = data[..32]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Ok(json!({"rows":rows,"hex":hex}))
+    let picture = crate::visualization::key_visualization(&data)
+        .map_err(|_| "ValueError: a key visualization value is exactly 36 bytes")?;
+    Ok(json!({"rows": picture.rows, "hex": picture.hex}))
 }
 
 #[cfg(test)]

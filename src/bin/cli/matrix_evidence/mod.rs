@@ -1,21 +1,13 @@
 //! Fail closed on incomplete Rust execution evidence, including declared skips.
-#![forbid(unsafe_code)]
 
-#[allow(dead_code)]
-#[path = "common/mod.rs"]
-mod common;
-use common::{Level, diagnostic};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    process::ExitCode,
 };
-#[path = "matrix-evidence/coverage.rs"]
 mod coverage;
 pub use coverage::check_coverage;
-#[path = "matrix-evidence/doctests.rs"]
 mod doctests;
 use doctests::check_doctests;
 pub const EXPECTED_CASES: usize = 1851;
@@ -450,14 +442,9 @@ pub fn strip_ansi(text: &str) -> String {
     }
     output
 }
-const USAGE: &str = "Usage: matrix-evidence RECORDS [--manifest LEGACY_JSON | --current-manifest JSON] [--expect-legs N]\n       matrix-evidence --coverage LLVM_JSON\n       matrix-evidence --doctests RUSTDOC_LOG\n\nThe default is the bundled current executable inventory. Current JSON lists unique test identities in expected and, optionally, a platform_excluded object mapping leg names to cfg-absent identities. Declared live tests and the three Windows filesystem contract ignores remain collected and are verified separately. --manifest selects the historical migration inventory.";
+pub(super) const USAGE: &str = "Usage: grammers-secret-chat matrix-evidence RECORDS [--manifest LEGACY_JSON | --current-manifest JSON] [--expect-legs N]\n       grammers-secret-chat matrix-evidence --coverage LLVM_JSON\n       grammers-secret-chat matrix-evidence --doctests RUSTDOC_LOG\n\nThe default is the bundled current executable inventory. Current JSON lists unique test identities in expected and, optionally, a platform_excluded object mapping leg names to cfg-absent identities. Declared live tests and the three Windows filesystem contract ignores remain collected and are verified separately. --manifest selects the historical migration inventory.";
 
-#[cfg(test)]
-pub fn run(arguments: impl IntoIterator<Item = String>) -> Result<String, String> {
-    run_os(arguments.into_iter().map(OsString::from))
-}
-
-fn run_os(arguments: impl IntoIterator<Item = OsString>) -> Result<String, String> {
+pub(super) fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<String, String> {
     let mut directory = PathBuf::from("records");
     let mut have_directory = false;
     let mut manifest = None;
@@ -519,7 +506,7 @@ fn run_os(arguments: impl IntoIterator<Item = OsString>) -> Result<String, Strin
     let manifest = if let Some(path) = manifest {
         fs::read_to_string(path).map_err(|_| "Rust case manifest could not be read")?
     } else {
-        include_str!("../../migration/current-rust-cases.json").to_owned()
+        include_str!("../../../../migration/current-rust-cases.json").to_owned()
     };
     let policy = if current {
         Policy::current(&manifest)?
@@ -527,38 +514,4 @@ fn run_os(arguments: impl IntoIterator<Item = OsString>) -> Result<String, Strin
         Policy::from_manifest(&manifest)?
     };
     check_matrix(&directory, &policy, count)
-}
-fn main() -> ExitCode {
-    common::with_log("matrix-evidence", cli)
-}
-
-fn cli() -> ExitCode {
-    let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    if let [flag] = args.as_slice() {
-        match flag.to_str().unwrap_or_default() {
-            "--help" | "-h" => {
-                println!("{USAGE}");
-                return ExitCode::SUCCESS;
-            }
-            "--version" | "-V" => {
-                println!("matrix-evidence {}", env!("CARGO_PKG_VERSION"));
-                return ExitCode::SUCCESS;
-            }
-            _ => {}
-        }
-    }
-    match run_os(args) {
-        Ok(summary) => {
-            diagnostic(Level::Info, summary, "Rust evidence checks passed");
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            diagnostic(
-                Level::Error,
-                format_args!("Rust matrix evidence rejected: {error}"),
-                "Rust matrix evidence rejected",
-            );
-            ExitCode::FAILURE
-        }
-    }
 }

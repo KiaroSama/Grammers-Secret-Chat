@@ -2,12 +2,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::establishment::{SecretChatEstablisher, render_key_visualization_png};
-use kiaro_secret_chat::grammers_tl_types as tl;
-use kiaro_secret_chat::manager::{BoxFuture, SecretTransport};
-use kiaro_secret_chat::protocol::{ChatRole, ChatState};
-use kiaro_secret_chat::transport::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::establishment::{SecretChatEstablisher, render_key_visualization_png};
+use grammers_secret_chat::grammers_tl_types as tl;
+use grammers_secret_chat::manager::{BoxFuture, SecretTransport};
+use grammers_secret_chat::protocol::{ChatRole, ChatState};
+use grammers_secret_chat::transport::{
     DhConfigData, EncryptedChatWire, EncryptedFileRef, EncryptedFileUpload, EstablishmentTransport,
     GrammersTransport, IncomingWireUpdate,
 };

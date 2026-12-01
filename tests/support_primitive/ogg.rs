@@ -1,4 +1,4 @@
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     media::{MediaKind, resolve_kind},
     ogg::looks_like_voice,
 };

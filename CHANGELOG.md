@@ -5,6 +5,19 @@ package by commit and reads this file before moving its pin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) with the pre-1.0 rule that a minor bump may break.
 
+## 0.8.0 - 2026-12-01
+
+### Changed
+
+- Breaking: rename the Cargo package from `kiaro-secret-chat` to `grammers-secret-chat`. Update Rust imports from `kiaro_secret_chat` to `grammers_secret_chat`.
+- Replace five standalone maintenance tools with `bin/grammers-secret-chat.exe` on Windows and `bin/grammers-secret-chat` on Linux. Enable `tools` to build the CLI and use its `prepare-sdk`, `generate-schema`, `migration-audit`, `check-test-matrix`, and `matrix-evidence` subcommands.
+- Make Desktop export dependencies optional (Plan 072). `desktop-export` remains on by default. Setting `default-features = false` removes `mozjpeg`, `image`, and the other export dependencies, so the headless library builds without a C toolchain. The separate `tools` feature enables the CLI dependencies and the `bundle_sdk` step in `build.rs`.
+- Accept [ADR 0008](docs/adr/0008-single-canonical-core.md) (Plan 071). Use the canonical Rust core for frame crypto, Diffie-Hellman, rekeying, sequence handling, media, and HTML escaping.
+
+### Removed
+
+- Remove `.github/workflows/live-interop.yml`. Live Telegram testing runs through `Telegram-mcp`; GitHub CI retains the offline protocol and transport tests.
+
 ## 0.7.0 - 2026-11-30
 
 ### Added

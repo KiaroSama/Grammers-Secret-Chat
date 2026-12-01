@@ -3,7 +3,7 @@
 #[path = "support_manager/mod.rs"]
 mod support;
 
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     autosave::AutoSave,
     files::FileKey,
     manager::{Options, SecretChatManager},

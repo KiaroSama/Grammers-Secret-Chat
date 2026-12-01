@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::manager_support;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Serializable,
     chat::{Chat, ChatState, DhRecord, Envelope},
     crypto::{self, Direction, SharedKey},

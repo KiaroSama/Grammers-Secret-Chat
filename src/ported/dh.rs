@@ -2,12 +2,8 @@
 
 use num_bigint::{BigInt, BigUint};
 use serde_json::{Value, json};
-use std::{collections::VecDeque, sync::Mutex};
-
 pub const DH_BITS: usize = 2048;
 const SMALL_PRIMES: [u8; 15] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
-type SafePrimes = Mutex<VecDeque<(i32, Vec<u8>)>>;
-static SAFE_PRIMES: SafePrimes = Mutex::new(VecDeque::new());
 
 fn integer(raw: &[u8]) -> BigInt {
     BigInt::from_signed_bytes_be(raw)
@@ -60,39 +56,17 @@ fn probable(n: &BigInt, rounds: i64) -> Result<bool, String> {
     Ok(true)
 }
 
-fn verified_prime(cache: &SafePrimes, p: &BigUint, g: i32) -> Result<bool, String> {
-    let entry = (g, p.to_bytes_be());
-    let unavailable = "RuntimeError: prime cache unavailable";
-    if cache.lock().map_err(|_| unavailable)?.contains(&entry) {
-        return Ok(true);
-    }
-    if !grammers_crypto::check_dh_prime(p, g)
-        .map_err(|_| "RuntimeError: OS randomness unavailable")?
-    {
-        return Ok(false);
-    }
-    let mut cache = cache.lock().map_err(|_| unavailable)?;
-    if !cache.contains(&entry) {
-        if cache.len() == 8 {
-            cache.pop_front();
-        }
-        cache.push_back(entry);
-    }
-    Ok(true)
-}
-
 fn residue(g: &BigInt, p: &BigInt) -> bool {
-    let (modulus, allowed): (u8, &[u8]) = match u8::try_from(g) {
-        Ok(2) => (8, &[7]),
-        Ok(3) => (3, &[2]),
-        Ok(4) => return true,
-        Ok(5) => (5, &[1, 4]),
-        Ok(6) => (24, &[19, 23]),
-        Ok(7) => (7, &[3, 5, 6]),
-        _ => return false,
+    // Only the legacy oracle accepts a signed modulus; 840 is a multiple of every subgroup modulus.
+    let Ok(g) = u32::try_from(g) else {
+        return false;
     };
-    let rem = ((p % modulus) + modulus) % modulus;
-    u8::try_from(rem).is_ok_and(|v| allowed.contains(&v))
+    if p.sign() == num_bigint::Sign::Minus {
+        let positive = ((p % 840u32) + 840u32) % 840u32;
+        crate::dh::generator_is_quadratic_residue(g, positive.magnitude())
+    } else {
+        crate::dh::generator_is_quadratic_residue(g, p.magnitude())
+    }
 }
 
 fn validation(reason: Option<&str>, chat: Option<Vec<u8>>) -> Value {
@@ -117,7 +91,7 @@ pub fn is_safe_prime(p: Vec<u8>) -> Result<bool, String> {
         // The generic adapter also accepts small safe primes outside the DH range.
         return Ok(matches!(u8::try_from(&p), Ok(5 | 7)));
     }
-    glass_pumpkin::safe_prime::check(p.magnitude())
+    crate::dh::is_safe_prime(p.magnitude())
         .map_err(|_| "RuntimeError: OS randomness unavailable".into())
 }
 
@@ -127,22 +101,29 @@ pub fn generator_is_quadratic_residue(g: Vec<u8>, p: Vec<u8>) -> Result<bool, St
 
 pub fn check_config(g: Vec<u8>, p: Vec<u8>, chat_id: Option<Vec<u8>>) -> Result<Value, String> {
     let (g, p) = (integer(&g), integer(&p));
-    let reason = if p.bits() != DH_BITS as u64 || p <= (BigInt::from(1u8) << (DH_BITS - 1)) {
-        Some("the prime is not 2048 bits: the protocol requires 2^2047 < p < 2^2048")
-    } else if g <= BigInt::from(1u8) || g >= &p - 1u8 {
-        Some("the generator is outside 1 < g < p-1")
-    } else if !residue(&g, &p) {
-        Some(
-            "the generator does not generate the subgroup of order (p-1)/2 for this prime, or is not one of the six the protocol defines",
-        )
-    } else if !verified_prime(
-        &SAFE_PRIMES,
-        p.magnitude(),
-        i32::try_from(&g).unwrap_or_default(),
-    )? {
-        Some("the prime is not a safe prime: p and (p-1)/2 must both be prime")
+    const INVALID_LENGTH: &str =
+        "the prime is not 2048 bits: the protocol requires 2^2047 < p < 2^2048";
+    let reason = if p <= BigInt::ZERO {
+        Some(INVALID_LENGTH)
     } else {
-        None
+        use crate::error::{DhFailure, Error};
+        match crate::dh::DhConfig::from_parameters(&g, p.magnitude()) {
+            Ok(_) => None,
+            Err(Error::DhFailure(DhFailure::Length)) => Some(INVALID_LENGTH),
+            Err(Error::DhFailure(DhFailure::GeneratorRange))
+                if g <= BigInt::from(1u8) || g >= &p - 1u8 =>
+            {
+                Some("the generator is outside 1 < g < p-1")
+            }
+            Err(Error::DhFailure(DhFailure::GeneratorRange | DhFailure::Residue)) => Some(
+                "the generator does not generate the subgroup of order (p-1)/2 for this prime, or is not one of the six the protocol defines",
+            ),
+            Err(Error::DhFailure(DhFailure::UnsafePrime)) => {
+                Some("the prime is not a safe prime: p and (p-1)/2 must both be prime")
+            }
+            Err(Error::Randomness) => return Err("RuntimeError: OS randomness unavailable".into()),
+            Err(_) => return Err("RuntimeError: prime cache unavailable".into()),
+        }
     };
     Ok(validation(reason, chat_id))
 }
@@ -153,21 +134,24 @@ pub fn check_peer_value(
     chat_id: Option<Vec<u8>>,
 ) -> Result<Value, String> {
     let (value, p) = (integer(&value), integer(&p));
+    Ok(validation(peer_refusal(&value, &p), chat_id))
+}
+
+pub(crate) fn peer_refusal(value: &BigInt, prime: &BigInt) -> Option<&'static str> {
     let floor = BigInt::from(1u8) << (DH_BITS - 64);
-    let reason = if value <= BigInt::from(1u8) || value >= &p - 1u8 {
+    if value <= &BigInt::from(1u8) || *value >= prime - 1u8 {
         Some("the peer's public value is outside 1 < value < p-1")
-    } else if value < floor || value > &p - &floor {
+    } else if *value < floor || *value > prime - &floor {
         Some(
             "the peer's public value is outside 2^1984 <= value <= p - 2^1984, the range small-subgroup and edge values fall into",
         )
     } else {
         None
-    };
-    Ok(validation(reason, chat_id))
+    }
 }
 
 pub fn value_from_bytes(raw: Vec<u8>) -> Result<String, String> {
-    Ok(BigUint::from_bytes_be(&raw).to_string())
+    Ok(crate::dh::value_from_bytes(&raw).to_string())
 }
 
 #[cfg(test)]
@@ -197,18 +181,18 @@ mod tests {
 
     #[test]
     fn ported_dh_invalid_primes_do_not_evict_valid_prime_cache() -> Result<(), String> {
-        let cache = SafePrimes::default();
         let composite = (BigUint::from(1u8) << 2048usize) - 1u32;
         let valid = num_bigint::BigInt::parse_bytes(RFC_3526_GROUP_14.as_bytes(), 16)
             .ok_or("Invalid RFC 3526 group 14 test fixture")?;
-        assert!(verified_prime(&cache, valid.magnitude(), 2)?);
+        let validate = |g, p: &BigUint| {
+            check_config(vec![g], BigInt::from(p.clone()).to_signed_bytes_be(), None)
+        };
+        assert_eq!(validate(2, valid.magnitude())?["ok"], true);
         for offset in 0..8u32 {
             let candidate = &composite - offset * 6;
-            assert!(!verified_prime(&cache, &candidate, 4)?);
+            assert_eq!(validate(4, &candidate)?["ok"], false);
         }
-        let cache = cache.lock().map_err(|_| "prime cache unavailable")?;
-        assert_eq!(cache.len(), 1);
-        assert_eq!(cache.front(), Some(&(2, valid.magnitude().to_bytes_be())));
+        assert_eq!(validate(2, valid.magnitude())?["ok"], true);
         Ok(())
     }
 

@@ -7,15 +7,17 @@ use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::Duration;
 
-use kiaro_secret_chat::errors::SecretChatError;
-use kiaro_secret_chat::manager::{
+use grammers_secret_chat::errors::SecretChatError;
+use grammers_secret_chat::manager::{
     BoxFuture, CoreSecretChatManager, ManagerLimits, SecretTransport,
 };
-use kiaro_secret_chat::protocol::{
+use grammers_secret_chat::protocol::{
     ChatRole, KeyLifecycleState, SecretChat, decrypt_frame, key_fingerprint,
 };
-use kiaro_secret_chat::runtime_modes::{PersistentSecretChatManager, TransientSecretChatManager};
-use kiaro_secret_chat::storage_backend::{
+use grammers_secret_chat::runtime_modes::{
+    PersistentSecretChatManager, TransientSecretChatManager,
+};
+use grammers_secret_chat::storage_backend::{
     FileStorage, MemoryStorage, PersistedChatRecord, SecretChatStore,
 };
 use serde_json::json;
@@ -99,7 +101,7 @@ fn peer_ttl(ttl: i32) -> Vec<u8> {
 
 fn encoded_ttl(frame: &[u8]) -> i64 {
     let body = decrypt_frame(&CHAT_KEY, frame, 8).unwrap();
-    let decoded = kiaro_secret_chat::ported::schema_secret_tl::decode_object(
+    let decoded = grammers_secret_chat::ported::schema_secret_tl::decode_object(
         hex::encode(body),
         "DecryptedMessageLayer".into(),
         0,

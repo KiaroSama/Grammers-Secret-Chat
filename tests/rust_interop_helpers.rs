@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 #[path = "support_live/mod.rs"]
 mod live;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     chat::{Chat, ChatSnapshot},
     error::Result,
     manager::{Event, transport::BoxFuture},

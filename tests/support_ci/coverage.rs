@@ -24,7 +24,8 @@ pub fn valid() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("summary.json");
     std::fs::write(&path, serde_json::to_vec(&fixture(9000)).unwrap()).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_matrix-evidence"))
+    let output = Command::new(env!("CARGO_BIN_EXE_grammers-secret-chat"))
+        .arg("matrix-evidence")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .arg("--coverage")
         .arg(&path)
@@ -73,7 +74,7 @@ pub fn invalid() {
     cases.push(value);
     for name in [
         "../PUBLIC-BURNED-PATH-DO-NOT-PRINT.rs",
-        "src/bin/matrix-evidence.rs",
+        "src/bin/cli/matrix_evidence/mod.rs",
         "tests/rust_ci_audit.rs",
         "src/storage/contract_tests.rs",
         "src/export/jpeg_decoder/parser.rs",
@@ -93,7 +94,8 @@ pub fn invalid() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("below.json");
     std::fs::write(&path, serde_json::to_vec(&fixture(8999)).unwrap()).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_matrix-evidence"))
+    let output = Command::new(env!("CARGO_BIN_EXE_grammers-secret-chat"))
+        .arg("matrix-evidence")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .arg("--coverage")
         .arg(path)

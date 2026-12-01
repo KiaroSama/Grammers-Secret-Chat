@@ -1,5 +1,5 @@
 //! Executor and completion controls with one deliberately occupied blocking worker.
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     files::{FileKey, encrypt_file},
     grammers_client::Client,
     grammers_mtsender::SenderPool,
@@ -110,7 +110,7 @@ pub fn run() {
 }
 
 struct Plain;
-impl kiaro_secret_chat::grammers_client::media::Downloadable for Plain {
+impl grammers_secret_chat::grammers_client::media::Downloadable for Plain {
     fn to_raw_input_location(&self) -> Option<tl::enums::InputFileLocation> {
         Some(
             tl::types::InputDocumentFileLocation {

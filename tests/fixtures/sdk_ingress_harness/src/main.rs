@@ -2,7 +2,7 @@
 mod adapter;
 mod review_export;
 mod review_manager;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     binding::AuthorizationBinding,
     custody::IngressLimits,
     grammers_client::Client,

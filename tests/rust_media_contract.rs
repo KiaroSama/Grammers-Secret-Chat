@@ -4,7 +4,7 @@ mod forward_review;
 #[path = "support_manager/mod.rs"]
 mod support;
 mod support_media_contract;
-use kiaro_secret_chat::{
+use grammers_secret_chat::{
     Serializable, enums,
     files::FileKey,
     manager::SendFileOptions,
