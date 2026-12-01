@@ -36,6 +36,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: ${{ steps.pin.outputs.channel }}
+      - name: Fetch locked dependencies
+        shell: bash
+        run: bash .github/scripts/fetch-locked-dependencies.sh
       - name: Validate source archive, downstream Git consumer, and installed tools
         shell: bash
         run: |

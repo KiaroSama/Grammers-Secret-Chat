@@ -147,13 +147,11 @@ jobs:
       - name: Fetch locked dependencies (POSIX)
         if: runner.os != 'Windows'
         shell: bash
-        run: cargo fetch --locked
+        run: bash .github/scripts/fetch-locked-dependencies.sh
       - name: Fetch locked dependencies (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          cargo fetch --locked
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: ./.github/scripts/Fetch-LockedDependencies.ps1
       - name: Verify zero PyO3 dependency in crate graph
         if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == needs.toolchain.outputs.channel && matrix.profile == 'debug'
         shell: bash
@@ -385,6 +383,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: ${{ needs.toolchain.outputs.channel }}
+      - name: Fetch locked dependencies
+        shell: pwsh
+        run: ./.github/scripts/Fetch-LockedDependencies.ps1
       - name: Run patched transport and optional-feature tests
         shell: pwsh
         run: |
@@ -407,6 +408,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: ${{ needs.toolchain.outputs.channel }}
+      - name: Fetch locked dependencies
+        shell: bash
+        run: bash .github/scripts/fetch-locked-dependencies.sh
       - run: cargo check --locked --no-default-features --lib
 
   ci:
