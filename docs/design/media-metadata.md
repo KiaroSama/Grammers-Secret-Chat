@@ -1,5 +1,7 @@
 # Design note: caller-supplied media metadata, thumbnails, and bytes/stream input
 
+Historical Python-era design. See the [Rust architecture](../architecture.md), [media module](../../src/media/mod.rs), and [export module](../../src/export/mod.rs).
+
 Design spike, 2026-09-29. The schema facts and the proposed signature are settled here;
 the live check (what an official client shows) was run on 2026-09-29 and passed (below).
 

@@ -205,41 +205,13 @@ where
     K: Deserialize<'de> + Ord,
     V: Deserialize<'de>,
 {
-    struct UniqueMap<K, V>(std::marker::PhantomData<(K, V)>);
-
-    impl<'de, K, V> serde::de::Visitor<'de> for UniqueMap<K, V>
-    where
-        K: Deserialize<'de> + Ord,
-        V: Deserialize<'de>,
-    {
-        type Value = BTreeMap<K, V>;
-
-        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            formatter.write_str("a map with unique durable ingress identities")
-        }
-
-        fn visit_map<A>(self, mut input: A) -> Result<Self::Value, A::Error>
-        where
-            A: serde::de::MapAccess<'de>,
-        {
-            let mut values = BTreeMap::new();
-            while let Some(key) = input.next_key()? {
-                match values.entry(key) {
-                    std::collections::btree_map::Entry::Vacant(entry) => {
-                        entry.insert(input.next_value()?);
-                    }
-                    std::collections::btree_map::Entry::Occupied(_) => {
-                        return Err(serde::de::Error::custom(
-                            "duplicate durable ingress map identity",
-                        ));
-                    }
-                }
-            }
-            Ok(values)
-        }
-    }
-
-    deserializer.deserialize_map(UniqueMap(std::marker::PhantomData))
+    use crate::storage::strict::{DuplicateCheck, deserialize_unique_map_with};
+    deserialize_unique_map_with(
+        deserializer,
+        "a map with unique durable ingress identities",
+        "duplicate durable ingress map identity",
+        DuplicateCheck::BeforeValue,
+    )
 }
 
 /// AES-256-GCM authenticated, atomically replaced on-disk store for durable ingress state.

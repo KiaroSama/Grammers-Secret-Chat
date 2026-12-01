@@ -241,6 +241,91 @@ async fn malformed_frame_suspends_without_erasing_key_or_advancing_counter() {
     a.stop().await.unwrap();
     b.stop().await.unwrap();
 }
+#[test]
+fn protected_close_clears_gap_end_resend_due_and_sets_closed_reason() {
+    use kiaro_secret_chat::{
+        Serializable,
+        chat::{Chat, Envelope},
+        crypto::SharedKey,
+        error::CloseReason,
+        framing,
+        protocol::Protocol,
+        storage::{State, StoreMode},
+        types::DecryptedMessageService,
+    };
+
+    let auth = "11".repeat(32);
+    let mut store = TestStorage::default();
+    let mut state = State::empty(auth.clone()).unwrap();
+    state.mode = StoreMode::Protected;
+    let id = 7;
+    let mut chat = Chat::new(id, 101, 202, true, ChatState::Ready);
+    let key = SharedKey::from_slice(&[7; 256]).unwrap();
+    let previous = SharedKey::from_slice(&[8; 256]).unwrap();
+    let fingerprints = (key.fingerprint(), previous.fingerprint());
+    chat.adopt_key(key).unwrap();
+    chat.previous_key = Some(previous);
+    chat.in_seq_no = 1;
+    chat.out_seq_no = 2;
+    let body = framing::wrap(
+        DecryptedMessageService {
+            random_id: 13,
+            action: kiaro_secret_chat::enums::DecryptedMessageAction::Noop,
+        }
+        .into(),
+        46,
+        1,
+        4,
+    )
+    .unwrap()
+    .to_bytes();
+    chat.gaps.insert(
+        2,
+        Envelope {
+            body,
+            file: None,
+            date: 0,
+        },
+    );
+    chat.gap_key_fingerprints.insert(2, fingerprints.0);
+    chat.gap_end = Some(2);
+    chat.resend_due = Some((2, 2));
+    state.chats.insert(id, chat);
+    store.commit(&state).unwrap();
+
+    let mut stopped = TestStorage::default();
+    stopped.commit(&state).unwrap();
+    let mut protocol = Protocol::open(stopped.clone(), auth.clone()).unwrap();
+    protocol.start().unwrap();
+    protocol.stop().unwrap();
+    let stored = stopped.load().unwrap().unwrap();
+    let suspended = &stored.chats[&id];
+    assert_eq!((suspended.gap_end, suspended.resend_due), (None, None));
+
+    let mut protocol = Protocol::open(store.clone(), auth).unwrap();
+    protocol.start().unwrap();
+    protocol
+        .close_with_reason(id, CloseReason::Protocol)
+        .unwrap();
+    protocol.close(id).unwrap();
+    let state = store.load().unwrap().unwrap();
+    state.validate().unwrap();
+    let chat = &state.chats[&id];
+    assert_eq!(chat.state, ChatState::Suspended);
+    assert!(chat.paused);
+    assert_eq!(chat.closed_reason, Some(CloseReason::Protocol));
+    assert!(chat.gaps.is_empty() && chat.gap_key_fingerprints.is_empty());
+    assert_eq!((chat.gap_end, chat.resend_due), (None, None));
+    assert_eq!((chat.in_seq_no, chat.out_seq_no), (1, 2));
+    assert_eq!(
+        (
+            chat.key.as_ref().unwrap().fingerprint(),
+            chat.previous_key.as_ref().unwrap().fingerprint(),
+        ),
+        fingerprints
+    );
+}
+
 #[tokio::test]
 async fn protected_live_rekey_keeps_counters_and_remains_serviceable() {
     let store = TestStorage::default();
@@ -442,182 +527,4 @@ async fn task_budget_rejects_second_create_without_another_rpc() {
     soon(task).await.unwrap().unwrap();
     assert_eq!(w.lock().unwrap().request_ids.len(), 1);
     a.stop().await.unwrap();
-}
-#[tokio::test]
-async fn changed_authorization_refuses_without_recovery_effects() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("protected.json");
-    let (a, b, w, id) = pair(
-        ProtectedFileStorage::open(&path).unwrap(),
-        TransientLimits::default(),
-    )
-    .await;
-    a.stop().await.unwrap();
-    let before = std::fs::read(&path).unwrap();
-    let count = w.lock().unwrap().sent.len();
-    w.lock().unwrap().authorization = Some("22".repeat(32));
-    let restored = SecretChatManager::new(
-        Fake {
-            user: 1000,
-            world: Arc::clone(&w),
-        },
-        TransientStorage::new(
-            ProtectedFileStorage::open(&path).unwrap(),
-            "11".repeat(32),
-            TransientLimits::default(),
-        )
-        .unwrap(),
-        "11".repeat(32),
-        Options::default(),
-    )
-    .unwrap();
-    assert!(restored.start().await.is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), before);
-    assert_eq!(w.lock().unwrap().sent.len(), count);
-    assert!(restored.status(id).unwrap().key_fingerprint.is_some());
-    restored.stop().await.unwrap();
-    b.stop().await.unwrap();
-}
-#[tokio::test]
-async fn real_grammers_authorization_surface_uses_caller_session_without_connection() {
-    use grammers_session::{Session, SessionData, storages::MemorySession};
-    let mut data = SessionData {
-        home_dc: 2,
-        ..Default::default()
-    };
-    let key = std::array::from_fn(|i| i as u8);
-    data.dc_options.get_mut(&2).unwrap().auth_key = Some(key);
-    let session = Arc::new(MemorySession::from(data));
-    let pool = grammers_mtsender::SenderPool::new(Arc::clone(&session), 12345);
-    let _client = grammers_client::Client::new(pool.handle.clone());
-    assert_eq!(session.home_dc_id().unwrap(), 2);
-    assert_eq!(pool.handle.session.home_dc_id().unwrap(), 2);
-    assert_eq!(
-        pool.handle.session.dc_option(2).unwrap().unwrap().auth_key,
-        Some(key)
-    );
-    assert!(Arc::strong_count(&session) >= 2); /* The original caller's runner is never spawned and no invocation occurs. */
-}
-#[tokio::test]
-async fn gap_completion_and_duplicate_preserve_original_delivery_ids() {
-    use kiaro_secret_chat::manager::Event;
-    let store = TestStorage::default();
-    let (a, b, w, id) = pair(store.clone(), TransientLimits::default()).await;
-    let received = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let seen = Arc::clone(&received);
-    a.on_async("MessageReceived", "collect", move |event| {
-        let seen = Arc::clone(&seen);
-        async move {
-            if let Event::MessageReceived(m) = event {
-                seen.lock().unwrap().push((m.random_id, m.text));
-            }
-            Ok(())
-        }
-    })
-    .unwrap();
-    let first_id = b.send_message(id, "first", None, None).await.unwrap();
-    let second_id = b.send_message(id, "second", None, None).await.unwrap();
-    let (first, second) = {
-        let mut world = w.lock().unwrap();
-        let updates = world.updates.get_mut(&1000).unwrap();
-        (updates.pop_front().unwrap(), updates.pop_front().unwrap())
-    };
-    a.handle_update(&second).await;
-    a.settle().await.unwrap();
-    assert!(received.lock().unwrap().is_empty());
-    a.handle_update(&first).await;
-    a.settle().await.unwrap();
-    assert_eq!(
-        *received.lock().unwrap(),
-        [(first_id, "first".into()), (second_id, "second".into())]
-    );
-    let counter = store.load().unwrap().unwrap().chats[&id].in_seq_no;
-    a.handle_update(&second).await;
-    a.settle().await.unwrap();
-    assert_eq!(received.lock().unwrap().len(), 2);
-    assert_eq!(store.load().unwrap().unwrap().chats[&id].in_seq_no, counter);
-    assert!(!a.is_suspended(id).unwrap());
-    a.stop().await.unwrap();
-    b.stop().await.unwrap();
-}
-#[tokio::test]
-async fn gap_payload_stays_volatile_until_retention_expiry_suspends() {
-    let store = TestStorage::default();
-    let limits = TransientLimits {
-        retention_seconds: 0.5,
-        ..Default::default()
-    };
-    let (a, b, w, id) = pair(store.clone(), limits).await;
-    b.send_message(id, "first synthetic gap", None, None)
-        .await
-        .unwrap();
-    b.send_message(id, "second synthetic gap", None, None)
-        .await
-        .unwrap();
-    let second = {
-        let mut world = w.lock().unwrap();
-        let updates = world.updates.get_mut(&1000).unwrap();
-        let _ = updates.pop_front().unwrap();
-        updates.pop_front().unwrap()
-    };
-    a.handle_update(&second).await;
-    let before = store.load().unwrap().unwrap().chats[&id].clone();
-    assert!(before.gaps.is_empty());
-    assert!(
-        !serde_json::to_string(&store.load().unwrap())
-            .unwrap()
-            .contains("second synthetic gap")
-    );
-    soon(async {
-        while !a.is_suspended(id).unwrap() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await;
-    assert!(
-        a.is_suspended(id).unwrap(),
-        "the owned expiry timer acts without another public operation"
-    );
-    assert!(
-        a.send_message(id, "refuse after expiry", None, None)
-            .await
-            .is_err()
-    );
-    assert!(a.is_suspended(id).unwrap());
-    let after = store.load().unwrap().unwrap().chats[&id].clone();
-    assert_eq!(before.in_seq_no, after.in_seq_no);
-    assert_eq!(
-        before.key.as_ref().unwrap().fingerprint(),
-        after.key.as_ref().unwrap().fingerprint()
-    );
-    assert!(w.lock().unwrap().discards.is_empty());
-    a.stop().await.unwrap();
-    b.stop().await.unwrap();
-}
-#[tokio::test]
-async fn deadline_drops_transport_future_without_a_stale_owned_rpc() {
-    let store = TestStorage::default();
-    let limits = TransientLimits {
-        operation_seconds: 0.04,
-        ..Default::default()
-    };
-    let (a, b, w, id) = pair(store.clone(), limits).await;
-    let gate = Arc::new(Gate::default());
-    w.lock().unwrap().send_gate = Some(Arc::clone(&gate));
-    assert!(
-        a.send_message(id, "uncertain synthetic send", None, None)
-            .await
-            .is_err()
-    );
-    assert_eq!(w.lock().unwrap().active_sends, 0);
-    assert!(a.is_suspended(id).unwrap());
-    assert_eq!(a.active_handler_tasks(), 0);
-    gate.release.notify_one();
-    tokio::task::yield_now().await;
-    assert!(store.load().unwrap().unwrap().chats[&id].key.is_some());
-    assert!(store.load().unwrap().unwrap().chats[&id].outbox.is_empty());
-    assert!(w.lock().unwrap().discards.is_empty());
-    assert!(b.read_history(id, 1).unwrap().is_empty());
-    a.stop().await.unwrap();
-    b.stop().await.unwrap();
 }

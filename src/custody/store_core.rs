@@ -59,6 +59,14 @@ pub struct CustodyRecord {
     retained_bytes: usize,
 }
 
+impl Drop for CustodyRecord {
+    fn drop(&mut self) {
+        for payload in &mut self.retained_payloads {
+            payload.zeroize();
+        }
+    }
+}
+
 impl std::fmt::Debug for CustodyRecord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CustodyRecord")
@@ -205,7 +213,7 @@ impl CustodyRecord {
         Ok(())
     }
 
-    fn validate(&self) -> Result<(), SecretChatError> {
+    pub(crate) fn validate(&self) -> Result<(), SecretChatError> {
         let valid_bytes = self
             .retained_payloads
             .iter()

@@ -350,7 +350,8 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
         )
         .await
     }
-    /// Enable plaintext saved copies. Protected and ingress modes refuse this setting.
+    /// Enable saved copies. An encrypted archive must use its configured folder.
+    /// Protected and ingress modes refuse this setting.
     pub async fn start_auto_save_secret_chats(&self, folder: &Path) -> Result<()> {
         self.with_operation(None, runtime::WorkKind::Persistence, async {
             if matches!(
@@ -359,7 +360,11 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
             ) {
                 return Err(Error::Paused);
             }
-            let (autosave, setting) = AutoSave::enabled(folder)?;
+            let (autosave, setting) = if let Some(archive) = &self.inner.encrypted_autosave {
+                archive.enable_encrypted(folder)?
+            } else {
+                AutoSave::enabled(folder)?
+            };
             {
                 let mut current = self.inner.autosave.lock().map_err(|_| Error::Storage)?;
                 self.protocol(|p| p.set_setting("auto_save_secret_chats".into(), Some(setting)))?;
@@ -430,7 +435,7 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
             .map_err(|_| Error::Storage)?
             .delete(id)
     }
-    /// Active auto-save destination; it contains plaintext and must be protected.
+    /// Active auto-save destination. Protect this directory even when the log is encrypted.
     pub fn auto_save_secret_chats(&self) -> Result<Option<PathBuf>> {
         Ok(self
             .inner
@@ -588,6 +593,7 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
         let autosave = self.inner.autosave.lock().map_err(|_| Error::Storage)?;
         let owed = match autosave.owed_downloads() {
             Ok(owed) => owed,
+            Err(error) if self.inner.encrypted_autosave.is_some() => return Err(error),
             Err(_) => {
                 tracing::warn!("Auto-save could not read pending file downloads");
                 return Ok(());

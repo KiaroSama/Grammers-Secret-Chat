@@ -1,4 +1,25 @@
 //! Managed secret chats sharing the caller's Telegram authorization and update pump.
+//!
+//! Send text and a file to an established chat using a started manager:
+//!
+//! ```no_run
+//! use kiaro_secret_chat::{
+//!     error::Result, manager::{SecretChatManager, SendFileOptions, Transport},
+//!     media::FileSource, storage::Storage,
+//! };
+//! use std::path::PathBuf;
+//!
+//! async fn send<S: Storage + 'static, T: Transport>(
+//!     manager: &SecretChatManager<S, T>, chat_id: i32, path: PathBuf,
+//! ) -> Result<()> {
+//!     manager.send_message(chat_id, "Meeting starts at 10.", None, None).await?;
+//!     manager.send_file(
+//!         chat_id, FileSource::Path { path, name: None }, SendFileOptions::default(),
+//!     ).await?;
+//!     Ok(())
+//! }
+//! ```
+
 pub(crate) mod core;
 pub use core::{BoxFuture, CoreSecretChatManager, ManagerLimits, SecretEvent, SecretTransport};
 pub(crate) use core::{
@@ -10,6 +31,7 @@ mod dispatch;
 mod establishment;
 mod events;
 mod expiry;
+#[cfg(feature = "desktop-export")]
 mod export;
 mod lifecycle;
 mod media;
@@ -96,6 +118,7 @@ struct Inner<S: Storage, T: Transport> {
     outbound: Mutex<BTreeMap<i32, Arc<AsyncMutex<()>>>>,
     wire: Mutex<BTreeMap<i32, Arc<AsyncMutex<()>>>>,
     epochs: Mutex<BTreeMap<i32, u64>>,
+    next_epoch: AtomicU64,
     creating: AtomicUsize,
     creation_generation: AtomicU64,
     accepting_requests: AtomicBool,
@@ -112,6 +135,7 @@ struct Inner<S: Storage, T: Transport> {
     delivered: Mutex<HashSet<(i32, i32)>>,
     pending_acknowledgements: Mutex<HashSet<(i32, i32, bool)>>,
     autosave: Mutex<AutoSave>,
+    encrypted_autosave: Option<AutoSave>,
     downloads: saved_downloads::SavedDownloads,
     archive_io: Arc<crate::media::blocking::IoTracker>,
     work: Arc<runtime::WorkBudget>,
@@ -132,11 +156,35 @@ impl<S: Storage + 'static, T: Transport> Clone for SecretChatManager<S, T> {
 }
 impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
     /// Build without creating a client or sending any request. Storage is explicit.
-    pub fn new(
+    pub fn new(transport: T, storage: S, authorization: String, options: Options) -> Result<Self> {
+        Self::new_with_archive(transport, storage, authorization, options, None)
+    }
+
+    /// Opt into encrypted saved records using an archive from
+    /// [`AutoSave::open_encrypted`]. Its owner must match the manager's
+    /// authorization digest. Leave `Options::auto_save_folder` unset and supply
+    /// the archive again on each process restart.
+    /// Encrypted autosave protects the record log; downloaded attachment files
+    /// are written as before and are not encrypted.
+    pub fn new_with_encrypted_autosave(
+        transport: T,
+        storage: S,
+        authorization: String,
+        options: Options,
+        archive: AutoSave,
+    ) -> Result<Self> {
+        if !archive.matches_encrypted_owner(&authorization) || options.auto_save_folder.is_some() {
+            return Err(Error::Authorization);
+        }
+        Self::new_with_archive(transport, storage, authorization, options, Some(archive))
+    }
+
+    fn new_with_archive(
         transport: T,
         storage: S,
         authorization: String,
         mut options: Options,
+        encrypted_autosave: Option<AutoSave>,
     ) -> Result<Self> {
         if options.handler_cleanup_timeout.is_zero()
             || options.handler_cleanup_timeout > Duration::from_secs(30)
@@ -144,6 +192,9 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
             return Err(Error::Capacity);
         }
         let mut protocol = Protocol::open(storage, authorization)?;
+        if encrypted_autosave.is_some() && protocol.mode() != crate::storage::StoreMode::Durable {
+            return Err(Error::Paused);
+        }
         let _ = protocol.start()?;
         if protocol.mode() != crate::storage::StoreMode::Durable {
             options.history_limit = 0;
@@ -172,6 +223,7 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
                 outbound: Mutex::new(BTreeMap::new()),
                 wire: Mutex::new(BTreeMap::new()),
                 epochs: Mutex::new(epochs),
+                next_epoch: AtomicU64::new(1),
                 creating: AtomicUsize::new(0),
                 creation_generation: AtomicU64::new(0),
                 accepting_requests: AtomicBool::new(true),
@@ -188,6 +240,7 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
                 delivered: Mutex::new(HashSet::new()),
                 pending_acknowledgements: Mutex::default(),
                 autosave: Mutex::new(AutoSave::default()),
+                encrypted_autosave,
                 downloads: Default::default(),
                 archive_io: Arc::default(),
                 work,
@@ -294,8 +347,8 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
     }
     fn bump_epoch(&self, id: i32) -> Result<()> {
         let mut epochs = self.inner.epochs.lock().map_err(|_| Error::Storage)?;
-        let epoch = epochs.entry(id).or_default();
-        *epoch = epoch.wrapping_add(1);
+        let epoch = self.inner.next_epoch.fetch_add(1, Ordering::Relaxed);
+        epochs.insert(id, epoch);
         Ok(())
     }
     fn outbound(&self, id: i32) -> Result<Arc<AsyncMutex<()>>> {
@@ -305,6 +358,32 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
                 .entry(id)
                 .or_insert_with(|| Arc::new(AsyncMutex::new(()))),
         ))
+    }
+    fn prune_chat_maps(&self, id: i32) -> Result<()> {
+        self.protocol(|protocol| {
+            let terminal = |id| protocol.chat_is_terminal(id);
+            let mut outbound = self.inner.outbound.lock().map_err(|_| Error::Storage)?;
+            let mut wire = self.inner.wire.lock().map_err(|_| Error::Storage)?;
+            outbound.retain(|&key, lock| Arc::strong_count(lock) != 1 || !terminal(key));
+            wire.retain(|&key, lock| Arc::strong_count(lock) != 1 || !terminal(key));
+            let mut epochs = self.inner.epochs.lock().map_err(|_| Error::Storage)?;
+            epochs.retain(|&key, _| {
+                outbound.contains_key(&key) || wire.contains_key(&key) || !terminal(key)
+            });
+            if terminal(id) {
+                self.inner
+                    .delivered
+                    .lock()
+                    .map_err(|_| Error::Storage)?
+                    .retain(|(chat, _)| *chat != id);
+                self.inner
+                    .pending_acknowledgements
+                    .lock()
+                    .map_err(|_| Error::Storage)?
+                    .retain(|(chat, _, _)| *chat != id);
+            }
+            Ok(())
+        })
     }
     fn require_chat(&self, id: i32) -> Result<Chat> {
         self.protocol(|protocol| {

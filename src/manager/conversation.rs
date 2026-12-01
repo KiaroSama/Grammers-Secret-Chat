@@ -478,6 +478,11 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
             return result;
         }
         result?;
+        if mode == StoreMode::Durable {
+            self.bump_epoch(id)?;
+            self.prune_chat_maps(id)?;
+            self.inner.transport.unregister_chat(id);
+        }
         self.inner
             .history
             .lock()
@@ -498,6 +503,8 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
             .lock()
             .map_err(|_| Error::Storage)?
             .remove(&id);
+        self.prune_chat_maps(id)?;
+        self.inner.transport.unregister_chat(id);
         Ok(())
     }
     /// End locally; non-durable modes retain required custody and do not discard remotely.

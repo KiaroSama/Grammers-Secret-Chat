@@ -2,6 +2,8 @@
 use crate::error::{Error, Result};
 use crate::transport::compute_v2_authorization_identity;
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
+use zeroize::Zeroize;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -10,6 +12,13 @@ pub struct AuthorizationBinding {
     dc_id: i32,
     auth_key_tag: [u8; 32],
     generation: String,
+}
+
+impl Drop for AuthorizationBinding {
+    fn drop(&mut self) {
+        self.auth_key_tag.zeroize();
+        self.generation.zeroize();
+    }
 }
 
 impl AuthorizationBinding {
@@ -57,6 +66,7 @@ impl AuthorizationBinding {
             || !(1..=1000).contains(&self.dc_id)
             || self.generation.trim().is_empty()
             || self.generation.len() > 128
+            || bool::from(self.auth_key_tag.ct_eq(&[0u8; 32]))
         {
             return Err(Error::Authorization);
         }

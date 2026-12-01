@@ -83,6 +83,7 @@ pub fn format_text(data: &[TextPart], domain: &str, base: &str) -> Vec<u8> {
                     T::BotCommand => "ShowBotCommand",
                     _ => "ShowCashtag",
                 };
+                // Desktop slices the escaped label as bytes, then serializes the attribute again.
                 let mut target = vec![b'"'];
                 target.extend(byte_mid(&text, 1));
                 target.push(b'"');
@@ -163,6 +164,8 @@ pub struct HtmlContext {
     pub tags: Vec<(String, bool)>,
     #[serde(skip)]
     pub countries: Vec<super::format::CountryInfo>,
+    #[serde(skip)]
+    pub image_budget: super::DecodedImageBudget,
 }
 impl HtmlContext {
     pub fn push_tag(&mut self, tag: &str, attributes: &BTreeMap<String, String>) -> String {

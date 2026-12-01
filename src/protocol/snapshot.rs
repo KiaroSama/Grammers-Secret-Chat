@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -15,37 +14,26 @@ fn deserialize_unique_i64_map<'de, D>(deserializer: D) -> Result<BTreeMap<i64, i
 where
     D: Deserializer<'de>,
 {
-    struct UniqueMapVisitor;
-    impl<'de> Visitor<'de> for UniqueMapVisitor {
-        type Value = BTreeMap<i64, i64>;
-        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("a map with unique i64 keys")
-        }
-        fn visit_map<M>(self, mut access: M) -> Result<Self::Value, M::Error>
-        where
-            M: MapAccess<'de>,
-        {
-            let mut out = BTreeMap::new();
-            while let Some((k, v)) = access.next_entry::<i64, i64>()? {
-                if out.insert(k, v).is_some() {
-                    return Err(de::Error::custom("duplicate key in pending_frame_keys"));
-                }
-            }
-            Ok(out)
-        }
-    }
-    deserializer.deserialize_map(UniqueMapVisitor)
+    use crate::storage::strict::{DuplicateCheck, deserialize_unique_map_with};
+    deserialize_unique_map_with(
+        deserializer,
+        "a map with unique i64 keys",
+        "duplicate key in pending_frame_keys",
+        DuplicateCheck::AfterValue,
+    )
 }
 
+/// The local role in a retained rekey exchange.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum PersistedExchangeRole {
+pub enum PersistedExchangeRole {
     Requested,
     Accepted,
 }
 
+/// Flat checkpoint used by the legacy JSON format and typed checkpoint conversions.
 #[derive(Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PersistedProtocolState {
+pub struct PersistedProtocolState {
     #[zeroize(skip)]
     pub state: ChatState,
     pub negotiated_layer: i64,
@@ -233,7 +221,9 @@ impl SecretChat {
             messages: self.rekey.messages,
             outgoing: self.rekey.outgoing,
             rekey_age_seconds: self.rekey.started.elapsed().as_secs(),
-            pending_frames: self.pending_frames.clone(),
+            pending_frames: self.pending_frames.iter().map(|(&seq_no, frame)| {
+                json!({"seq_no": seq_no, "body": hex::encode(&*frame.body), "file": null})
+            }).collect(),
             pending_frame_keys: self.pending_frame_keys.clone(),
             gap_requested: self.gap_requested,
             gap_end: self.gap_end,
@@ -247,6 +237,22 @@ impl SecretChat {
         rt: &PersistedProtocolState,
     ) -> Result<(), SecretChatError> {
         rt.validate(self.chat_id, self.role)?;
+        let pending_frames = rt
+            .pending_frames
+            .iter()
+            .map(|row| {
+                let invalid = || SecretChatError::StoreCorrupt {
+                    chat_id: Some(self.chat_id),
+                    reason: "invalid persisted pending frame".into(),
+                };
+                let sequence = row["seq_no"].as_i64().ok_or_else(invalid)?;
+                let body = hex::decode(row["body"].as_str().ok_or_else(invalid)?)
+                    .map_err(|_| invalid())?;
+                let frame = super::incoming::PendingFrame::new(zeroize::Zeroizing::new(body))
+                    .map_err(|_| invalid())?;
+                Ok((sequence, frame))
+            })
+            .collect::<Result<_, SecretChatError>>()?;
         if rt.in_seq_no < 0 || rt.out_seq_no < 0 || rt.peer_in_seq_no < 0 || rt.ttl < 0 {
             return Err(SecretChatError::StoreCorrupt {
                 chat_id: Some(self.chat_id),
@@ -300,7 +306,7 @@ impl SecretChat {
                 .checked_sub(Duration::from_secs(rt.rekey_age_seconds))
                 .unwrap_or_else(Instant::now),
         };
-        self.pending_frames = rt.pending_frames.clone();
+        self.pending_frames = pending_frames;
         self.pending_frame_keys = rt.pending_frame_keys.clone();
         self.gap_requested = rt.gap_requested;
         self.gap_end = rt.gap_end;

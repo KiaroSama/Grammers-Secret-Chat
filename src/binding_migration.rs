@@ -66,7 +66,8 @@ impl BindingOwnershipProof {
     /// Derive the same lowercase digest as the grammers transport.
     pub fn expected_v2_binding(&self) -> Result<String> {
         if self.user_id <= 0
-            || self.dc_id <= 0
+            || !(1..=1000).contains(&self.dc_id)
+            || bool::from(self.auth_key_tag.ct_eq(&[0u8; 32]))
             || self.generation.trim().is_empty()
             || self.generation.len() > 128
         {

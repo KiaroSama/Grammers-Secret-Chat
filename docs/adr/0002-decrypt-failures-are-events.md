@@ -26,3 +26,7 @@ formatted from a key, a plaintext, a ciphertext or a wire object (`errors.py`).
 - An application that ignores `DecryptFailed` loses nothing it could have acted on: the
   message was refused either way.
 - Diagnosis relies on the reason phrases and the chat id, never on the rejected bytes.
+
+## Rust implementation note
+
+The [manager receive path](../../src/manager/receiving.rs) reports refusal events. The low-level Rust APIs return typed errors from [error.rs](../../src/error.rs) and [errors.rs](../../src/errors.rs).

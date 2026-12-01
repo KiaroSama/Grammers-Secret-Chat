@@ -46,9 +46,9 @@ use RustSurfaceStatus::{NativeItem, PartialCapability, Unavailable};
 pub const PUBLIC_EXPORTS: &[PublicExportEntry] = &[
     entry(
         "SecretChatManager",
-        "kiaro_secret_chat::runtime_modes::PersistentSecretChatManager",
+        "kiaro_secret_chat::manager::SecretChatManager",
         NativeItem,
-        "Restartable secret-chat manager with atomic encrypted checkpoints, outbox retries, and Layer 234 transport integration.",
+        "Caller-owned Rust manager. The persistent compatibility manager also remains available under runtime_modes.",
     ),
     entry(
         "BoundedSecretChatManager",
@@ -82,39 +82,39 @@ pub const PUBLIC_EXPORTS: &[PublicExportEntry] = &[
     ),
     entry(
         "IngressLimits",
-        "kiaro_secret_chat::ingress::IngressLimits",
-        PartialCapability,
-        "Pending-record and payload bounds; not the baseline age, timeout and aggregate-limit configuration.",
+        "kiaro_secret_chat::custody::IngressLimits",
+        NativeItem,
+        "Record, byte, age, batch and operation-time bounds for managed durable ingress.",
     ),
     entry(
         "IngressBatch",
-        "kiaro_secret_chat::ingress::DurableIngressRecord",
-        PartialCapability,
-        "One opaque record, not a complete difference-response batch and checkpoint.",
+        "kiaro_secret_chat::ingress::IngressBatch",
+        NativeItem,
+        "Durable receipt batch with before and after checkpoints, output and application cursor.",
     ),
     entry(
         "CustodyLimits",
         "kiaro_secret_chat::custody::CustodyLimits",
-        PartialCapability,
-        "Payload count and byte limits; no manager-wide age, chat, task or deadline budgets.",
+        NativeItem,
+        "Record, byte, age, chat, frame, operation-time and task bounds.",
     ),
     entry(
         "ChatPaused",
-        "",
-        Unavailable,
-        "A CustodyRecord pause flag exists; no named ChatPaused error or manager event exists.",
+        "kiaro_secret_chat::orchestration::LifecycleEvent::ChatPaused",
+        NativeItem,
+        "Lifecycle event for a locally paused secret chat. The managed error is Error::Paused.",
     ),
     entry(
         "PauseStatus",
-        "",
-        Unavailable,
-        "No detached manager pause-status type or verified resumability assessment.",
+        "kiaro_secret_chat::custody::PauseStatus",
+        NativeItem,
+        "Reports local pause state, resumability, reason and retained record and byte counts.",
     ),
     entry(
         "RelayDelivery",
-        "",
-        Unavailable,
-        "Ingress record identities do not implement the baseline protocol-to-consumer relay obligation type.",
+        "kiaro_secret_chat::custody::RelayDelivery",
+        NativeItem,
+        "Retained relay delivery with chat identity, sequence number and message envelope.",
     ),
     entry(
         "TransientSecretChatManager",
@@ -124,21 +124,21 @@ pub const PUBLIC_EXPORTS: &[PublicExportEntry] = &[
     ),
     entry(
         "TransientLimits",
-        "",
-        Unavailable,
-        "No transient manager task, deadline, retention-age or cleanup budget type.",
+        "kiaro_secret_chat::custody::TransientLimits",
+        NativeItem,
+        "RAM-only retention bounds, including tasks, retries, operation time and cleanup time.",
     ),
     entry(
         "TransientRefused",
-        "",
-        Unavailable,
-        "No dedicated transient manager error or complete transient policy boundary.",
+        "kiaro_secret_chat::error::Error",
+        PartialCapability,
+        "The managed API reports transient refusals through typed errors such as Capacity and Paused; there is no dedicated TransientRefused variant.",
     ),
     entry(
         "TransientCleanupIncomplete",
         "",
         Unavailable,
-        "No transient task-draining lifecycle or corresponding completion error.",
+        "No dedicated cleanup-incomplete error. TransientLimits exposes a cleanup time budget.",
     ),
     entry(
         "ProtectedFileStorage",
@@ -186,7 +186,7 @@ pub const PUBLIC_EXPORTS: &[PublicExportEntry] = &[
         "MEDIA_KINDS",
         "kiaro_secret_chat::public_api::MEDIA_KINDS",
         NativeItem,
-        "All 8 secret-chat media kinds, paired with kiaro_secret_chat::media encrypted streaming, forwarding descriptors, and atomic save helpers.",
+        "Eight baseline media kinds. The legacy label animation maps to the canonical Rust wire spelling gif.",
     ),
     entry(
         "CAPTIONLESS_KINDS",
@@ -280,9 +280,9 @@ pub const PUBLIC_EXPORTS: &[PublicExportEntry] = &[
     ),
     entry(
         "MessageReceived",
-        "kiaro_secret_chat::manager::SecretEvent::MessageReceived",
+        "kiaro_secret_chat::manager::MessageReceived",
         NativeItem,
-        "Rust event enum variant; events remain in memory until the caller drains them.",
+        "A managed received-message payload, also carried by Event::MessageReceived.",
     ),
     entry(
         "MessageAcknowledged",
@@ -298,15 +298,15 @@ pub const PUBLIC_EXPORTS: &[PublicExportEntry] = &[
     ),
     entry(
         "DecryptFailed",
-        "",
-        Unavailable,
-        "A returned MessageRejected error is not a DecryptFailed event.",
+        "kiaro_secret_chat::manager::Event::DecryptFailed",
+        NativeItem,
+        "Managed event for a rejected incoming frame, distinct from a returned protocol error.",
     ),
     entry(
         "SendFailed",
-        "",
-        Unavailable,
-        "SendPending is not a permanent SendFailed event or the baseline self-delete replacement workflow.",
+        "kiaro_secret_chat::manager::Event::SendFailed",
+        NativeItem,
+        "Managed event for a permanent rejection of an ordinary send.",
     ),
     entry(
         "MediaReference",
@@ -334,6 +334,7 @@ pub const PUBLIC_EXPORTS: &[PublicExportEntry] = &[
     ),
 ];
 
+/// Baseline spelling; SecretMediaKind emits `gif` and accepts `animation` as an alias.
 pub const MEDIA_KINDS: [&str; 8] = [
     "photo",
     "video",

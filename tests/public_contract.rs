@@ -94,6 +94,15 @@ fn restored_manager_storage_media_and_establishment_capabilities_are_native() {
         "ChatRequested",
         "ChatReady",
         "SecretChat",
+        "IngressLimits",
+        "IngressBatch",
+        "CustodyLimits",
+        "ChatPaused",
+        "PauseStatus",
+        "RelayDelivery",
+        "TransientLimits",
+        "DecryptFailed",
+        "SendFailed",
     ] {
         let entry = PUBLIC_EXPORTS
             .iter()

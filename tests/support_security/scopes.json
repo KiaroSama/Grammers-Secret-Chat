@@ -13,6 +13,60 @@
       },
       {
         "path": "build.rs"
+      },
+      {
+        "path": "src/bin/check-test-matrix.rs"
+      },
+      {
+        "path": "src/bin/common/atomic.rs"
+      },
+      {
+        "path": "src/bin/common/mod.rs"
+      },
+      {
+        "path": "src/bin/generate-schema.rs"
+      },
+      {
+        "path": "src/bin/matrix-evidence/coverage.rs"
+      },
+      {
+        "path": "src/bin/matrix-evidence/doctests.rs"
+      },
+      {
+        "path": "src/bin/migration-audit/partitions.rs"
+      },
+      {
+        "path": "src/bin/prepare-sdk.rs"
+      },
+      {
+        "path": "src/ported/mod.rs"
+      },
+      {
+        "path": "src/ported/tool_check_test_matrix.rs"
+      },
+      {
+        "path": "src/ported/tool_generate_schema.rs"
+      },
+      {
+        "path": "src/public_api.rs"
+      },
+      {
+        "path": "src/test_support.rs"
+      },
+      {
+        "path": "tools/secret-scan/src/archive.rs"
+      },
+      {
+        "path": "tools/secret-scan/src/config.rs"
+      },
+      {
+        "path": "tools/secret-scan/src/main.rs"
+      },
+      {
+        "path": "tools/secret-scan/src/process.rs"
+      },
+      {
+        "path": "tools/secret-scan/src/report.rs"
       }
     ]
   },
@@ -24,11 +78,17 @@
       },
       {
         "path": "src/protocol/withdrawal.rs"
+      },
+      {
+        "path": "src/actions.rs"
+      },
+      {
+        "path": "src/ported/actions.rs"
       }
     ]
   },
   "autosave.py": {
-    "responsibility": "Retained plaintext archive records and file completion",
+    "responsibility": "Plaintext and encrypted archive records and file completion",
     "files": [
       {
         "path": "src/autosave/mod.rs"
@@ -38,6 +98,15 @@
       },
       {
         "path": "src/autosave/store.rs"
+      },
+      {
+        "path": "src/autosave/encrypted.rs"
+      },
+      {
+        "path": "src/autosave/store/encrypted_config.rs"
+      },
+      {
+        "path": "src/autosave/store_v4.rs"
       }
     ]
   },
@@ -71,6 +140,9 @@
           "item:save_controls",
           "item:validate_controls"
         ]
+      },
+      {
+        "path": "src/custody/store_core.rs"
       }
     ]
   },
@@ -103,6 +175,9 @@
     "files": [
       {
         "path": "src/chat.rs"
+      },
+      {
+        "path": "src/chat/validation.rs"
       }
     ]
   },
@@ -111,6 +186,12 @@
     "files": [
       {
         "path": "src/crypto.rs"
+      },
+      {
+        "path": "src/aes_ige.rs"
+      },
+      {
+        "path": "src/ported/crypto.rs"
       }
     ]
   },
@@ -119,6 +200,9 @@
     "files": [
       {
         "path": "src/dh.rs"
+      },
+      {
+        "path": "src/ported/dh.rs"
       }
     ]
   },
@@ -127,6 +211,9 @@
     "files": [
       {
         "path": "src/entities.rs"
+      },
+      {
+        "path": "src/ported/entities.rs"
       }
     ]
   },
@@ -135,6 +222,12 @@
     "files": [
       {
         "path": "src/framing.rs"
+      },
+      {
+        "path": "src/framing/header.rs"
+      },
+      {
+        "path": "src/ported/framing.rs"
       }
     ]
   },
@@ -143,6 +236,12 @@
     "files": [
       {
         "path": "src/rekey.rs"
+      },
+      {
+        "path": "src/ported/rekey.rs"
+      },
+      {
+        "path": "src/rekey/provenance.rs"
       }
     ]
   },
@@ -151,6 +250,9 @@
     "files": [
       {
         "path": "src/sequence.rs"
+      },
+      {
+        "path": "src/ported/sequence.rs"
       }
     ]
   },
@@ -159,6 +261,12 @@
     "files": [
       {
         "path": "src/visualization.rs"
+      },
+      {
+        "path": "src/ported/visualization.rs"
+      },
+      {
+        "path": "src/visualization/renderer.rs"
       }
     ]
   },
@@ -167,6 +275,12 @@
     "files": [
       {
         "path": "src/manager/dispatch.rs"
+      },
+      {
+        "path": "src/manager/dispatch/admission.rs"
+      },
+      {
+        "path": "src/manager/dispatch/ownership.rs"
       }
     ]
   },
@@ -178,6 +292,12 @@
       },
       {
         "path": "src/export/error.rs"
+      },
+      {
+        "path": "src/errors.rs"
+      },
+      {
+        "path": "src/ported/errors.rs"
       }
     ]
   },
@@ -186,6 +306,15 @@
     "files": [
       {
         "path": "src/manager/establishment.rs"
+      },
+      {
+        "path": "src/establishment.rs"
+      },
+      {
+        "path": "src/ported/establishment.rs"
+      },
+      {
+        "path": "src/transport/grammers/establishment.rs"
       }
     ]
   },
@@ -197,6 +326,18 @@
       },
       {
         "path": "src/protocol/effects.rs"
+      },
+      {
+        "path": "src/manager/core/delivery.rs"
+      },
+      {
+        "path": "src/manager/core/mod.rs"
+      },
+      {
+        "path": "src/manager/core/text.rs"
+      },
+      {
+        "path": "src/protocol/retained_text.rs"
       }
     ]
   },
@@ -205,6 +346,9 @@
     "files": [
       {
         "path": "src/files.rs"
+      },
+      {
+        "path": "src/media/v4.rs"
       }
     ]
   },
@@ -219,6 +363,15 @@
       },
       {
         "path": "src/protocol/custody.rs"
+      },
+      {
+        "path": "src/ported/handshake.rs"
+      },
+      {
+        "path": "src/protocol/helpers.rs"
+      },
+      {
+        "path": "src/protocol/mod.rs"
       }
     ]
   },
@@ -232,13 +385,19 @@
         "path": "src/transport/mod.rs"
       },
       {
-        "path": "src/transport/grammers.rs"
+        "path": "src/transport/grammers/mod.rs"
       },
       {
         "path": "src/transport/grammers/binding.rs"
       },
       {
         "path": "src/transport/grammers/bf_adapter.rs"
+      },
+      {
+        "path": "src/binding_migration.rs"
+      },
+      {
+        "path": "src/transport/grammers/tests.rs"
       }
     ]
   },
@@ -250,6 +409,18 @@
       },
       {
         "path": "src/ingress/mod.rs"
+      },
+      {
+        "path": "src/ingress/contract_tests.rs"
+      },
+      {
+        "path": "src/ingress/controller.rs"
+      },
+      {
+        "path": "src/ingress/test_fixture.rs"
+      },
+      {
+        "path": "src/ingress/tests.rs"
       }
     ]
   },
@@ -277,6 +448,24 @@
     "files": [
       {
         "path": "src/manager/strong.rs"
+      },
+      {
+        "path": "src/ingress/strong_replay_tests.rs"
+      },
+      {
+        "path": "src/ingress/strong_tests.rs"
+      },
+      {
+        "path": "src/ingress/strong_tests/fixture.rs"
+      },
+      {
+        "path": "src/ingress/strong_tests/recheck_v060.rs"
+      },
+      {
+        "path": "src/ingress/strong_tests/review.rs"
+      },
+      {
+        "path": "src/ingress/strong_tests/surface.rs"
       }
     ]
   },
@@ -285,6 +474,9 @@
     "files": [
       {
         "path": "src/ingress/requests.rs"
+      },
+      {
+        "path": "src/ingress/attachment_tests.rs"
       }
     ]
   },
@@ -325,6 +517,18 @@
           "method:FileStorage::suspend_storage",
           "method:FileStorage::resume_storage"
         ]
+      },
+      {
+        "path": "src/ported/locking.rs"
+      },
+      {
+        "path": "src/storage/lifecycle_tests.rs"
+      },
+      {
+        "path": "src/storage_backend/file_store.rs"
+      },
+      {
+        "path": "src/storage_file.rs"
       }
     ]
   },
@@ -336,6 +540,39 @@
       },
       {
         "path": "src/manager/lifecycle.rs"
+      },
+      {
+        "path": "src/lifecycle.rs"
+      },
+      {
+        "path": "src/manager/expiry.rs"
+      },
+      {
+        "path": "src/manager/lifecycle/bounded_age_tests.rs"
+      },
+      {
+        "path": "src/manager/lifecycle/tests.rs"
+      },
+      {
+        "path": "src/manager/runtime/tests.rs"
+      },
+      {
+        "path": "src/orchestration.rs"
+      },
+      {
+        "path": "src/orchestration/lifecycle.rs"
+      },
+      {
+        "path": "src/ported/async_seam_proof.rs"
+      },
+      {
+        "path": "src/runtime_modes/mod.rs"
+      },
+      {
+        "path": "src/runtime_modes/modes.rs"
+      },
+      {
+        "path": "src/runtime_modes/tests.rs"
       }
     ]
   },
@@ -362,6 +599,12 @@
       },
       {
         "path": "src/manager/media.rs"
+      },
+      {
+        "path": "src/media/blocking.rs"
+      },
+      {
+        "path": "src/media/upload.rs"
       }
     ]
   },
@@ -370,6 +613,9 @@
     "files": [
       {
         "path": "src/ogg.rs"
+      },
+      {
+        "path": "src/ported/ogg_tags.rs"
       }
     ]
   },
@@ -378,6 +624,9 @@
     "files": [
       {
         "path": "src/manager/conversation.rs"
+      },
+      {
+        "path": "src/ported/outbox.rs"
       }
     ]
   },
@@ -392,6 +641,9 @@
           "item:validate_protected",
           "item:PendingCreate"
         ]
+      },
+      {
+        "path": "src/ported/protected.rs"
       }
     ]
   },
@@ -400,6 +652,18 @@
     "files": [
       {
         "path": "src/manager/receiving.rs"
+      },
+      {
+        "path": "src/manager/receiving/tests.rs"
+      },
+      {
+        "path": "src/ported/receive.rs"
+      },
+      {
+        "path": "src/protocol/incoming.rs"
+      },
+      {
+        "path": "src/protocol/receive_guard.rs"
       }
     ]
   },
@@ -411,6 +675,24 @@
       },
       {
         "path": "src/manager/export.rs"
+      },
+      {
+        "path": "src/export/compat.rs"
+      },
+      {
+        "path": "src/export_archive/media.rs"
+      },
+      {
+        "path": "src/export_archive/mod.rs"
+      },
+      {
+        "path": "src/export_archive/render.rs"
+      },
+      {
+        "path": "src/export_archive/staging.rs"
+      },
+      {
+        "path": "src/manager/saved_downloads.rs"
       }
     ]
   },
@@ -428,6 +710,12 @@
       },
       {
         "path": "src/wire.rs"
+      },
+      {
+        "path": "src/ported/schema_secret_tl.rs"
+      },
+      {
+        "path": "src/schema_generator.rs"
       }
     ]
   },
@@ -442,6 +730,12 @@
       },
       {
         "path": "$generated/secret_common.rs"
+      },
+      {
+        "path": "src/export/tl_names_0.rs"
+      },
+      {
+        "path": "src/export/tl_names_1.rs"
       }
     ]
   },
@@ -462,6 +756,24 @@
       },
       {
         "path": "src/secret_record.rs"
+      },
+      {
+        "path": "src/protocol/snapshot.rs"
+      },
+      {
+        "path": "src/protocol/typed_state.rs"
+      },
+      {
+        "path": "src/storage/contract_tests.rs"
+      },
+      {
+        "path": "src/storage/foundation.rs"
+      },
+      {
+        "path": "src/storage/strict.rs"
+      },
+      {
+        "path": "src/storage_backend/mod.rs"
       }
     ]
   },
@@ -544,6 +856,12 @@
     "files": [
       {
         "path": "src/export/html_qurl.rs"
+      },
+      {
+        "path": "src/export/html_links.rs"
+      },
+      {
+        "path": "src/ported/tdexport_html_qurl.rs"
       }
     ]
   },
@@ -576,6 +894,9 @@
     "files": [
       {
         "path": "src/export/html_safe.rs"
+      },
+      {
+        "path": "src/ported/tdexport_html_safe.rs"
       }
     ]
   },
@@ -624,6 +945,9 @@
     "files": [
       {
         "path": "src/export/json_serialize.rs"
+      },
+      {
+        "path": "src/ported/tdexport_json_serialize.rs"
       }
     ]
   },
@@ -704,6 +1028,9 @@
     "files": [
       {
         "path": "src/export/qt_icc.rs"
+      },
+      {
+        "path": "src/ported/tdexport_qt_icc.rs"
       }
     ]
   },
@@ -712,6 +1039,9 @@
     "files": [
       {
         "path": "src/export/qt_scale.rs"
+      },
+      {
+        "path": "src/ported/tdexport_qt_scale.rs"
       }
     ]
   },
@@ -744,10 +1074,16 @@
     "responsibility": "Desktop file/emoji download and reference refresh",
     "files": [
       {
-        "path": "src/export/fetch_files.rs"
+        "path": "src/export/fetch_files/mod.rs"
       },
       {
         "path": "src/export/fetch_client.rs"
+      },
+      {
+        "path": "src/export/fetch_files/handles.rs"
+      },
+      {
+        "path": "src/export/fetch_files/work.rs"
       }
     ]
   },
@@ -809,6 +1145,9 @@
       },
       {
         "path": "src/export/mime_globs_1.rs"
+      },
+      {
+        "path": "src/ported/tdexport_mime_globs.rs"
       }
     ]
   },
@@ -820,6 +1159,9 @@
       },
       {
         "path": "src/export/format_money.rs"
+      },
+      {
+        "path": "src/ported/tdexport_model_format.rs"
       }
     ]
   },
@@ -899,6 +1241,12 @@
       },
       {
         "path": "src/export/jpeg_decoder/decoder/control.rs"
+      },
+      {
+        "path": "src/export/jpeg_decoder/decoder/audit_tests.rs"
+      },
+      {
+        "path": "src/ported/tdexport_qt_jpeg.rs"
       }
     ]
   },
@@ -919,6 +1267,30 @@
           "method:FileStorage::commit",
           "method:FileStorage::load"
         ]
+      },
+      {
+        "path": "src/encrypted_store.rs"
+      },
+      {
+        "path": "src/ported/temporary.rs"
+      },
+      {
+        "path": "src/storage/audit_tests.rs"
+      },
+      {
+        "path": "src/storage/directory.rs"
+      },
+      {
+        "path": "src/storage/encrypted.rs"
+      },
+      {
+        "path": "src/storage/guard_tests.rs"
+      },
+      {
+        "path": "src/temporary.rs"
+      },
+      {
+        "path": "src/temporary/tests.rs"
       }
     ]
   },

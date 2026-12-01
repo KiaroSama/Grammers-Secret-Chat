@@ -173,6 +173,10 @@ impl GrammersTransport {
 }
 
 impl Transport for GrammersTransport {
+    fn unregister_chat(&self, id: i32) {
+        GrammersTransport::unregister_chat(self, id);
+    }
+
     fn drain_io(&self) -> BoxFuture<'_, Result<()>> {
         Box::pin(self.io.drain())
     }
@@ -257,6 +261,7 @@ impl Transport for GrammersTransport {
                 .await
                 .map_err(|_| Error::Transport)?
             {
+                self.unregister_chat(id);
                 Ok(())
             } else {
                 Err(Error::Transport)

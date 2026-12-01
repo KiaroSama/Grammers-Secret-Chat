@@ -118,6 +118,7 @@ pub fn run(
         if Instant::now() >= until {
             return Err("A scanner process exceeded its bounded deadline or output limit.");
         }
+        // Bound deadline overshoot without adding a process-wait dependency.
         std::thread::sleep(Duration::from_millis(25));
     }
 }

@@ -68,6 +68,21 @@ fn write_authenticated(path: &Path, plaintext: &str) -> Vec<u8> {
     let mut raw = MAGIC.to_vec();
     raw.extend(nonce);
     raw.extend(ciphertext);
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)
+            .unwrap()
+            .write_all(&raw)
+            .unwrap();
+    }
+    #[cfg(not(unix))]
     fs::write(path, &raw).unwrap();
     raw
 }

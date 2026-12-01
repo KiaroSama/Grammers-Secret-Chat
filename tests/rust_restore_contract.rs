@@ -188,7 +188,7 @@ fn corrupt_service_mailbox_refuses_restoration() {
             2 => c["service_deliveries"]["0"]["envelope"]["body"] = serde_json::json!([1, 2, 3]),
             3 => {
                 c["service_deliveries"]["0"]["envelope"]["body"] =
-                    serde_json::to_value(envelope(0, 0, 144, true).body).unwrap()
+                    serde_json::to_value(&envelope(0, 0, 144, true).body).unwrap()
             }
             4 => c["in_seq_no"] = 0.into(),
             5 => {

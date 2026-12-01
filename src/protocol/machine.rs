@@ -95,6 +95,9 @@ impl<S: Storage> Protocol<S> {
                 chat.outbox.clear();
                 chat.gaps.clear();
                 chat.gap_key_fingerprints.clear();
+                // The discarded gap can no longer have a resend obligation.
+                chat.gap_end = None;
+                chat.resend_due = None;
                 chat.deliveries.clear();
                 chat.service_deliveries.clear();
             }
@@ -145,6 +148,35 @@ impl<S: Storage> Protocol<S> {
         self.state = self.storage.committed_view().unwrap_or(next);
         Ok(result)
     }
+    pub(crate) fn transaction_for_chat<T>(
+        &mut self,
+        id: i32,
+        f: impl FnOnce(&mut Chat) -> Result<T>,
+    ) -> Result<T> {
+        if !self.running {
+            return Err(Error::NotRunning);
+        }
+        let chat = self.state.chats.get_mut(&id).ok_or(Error::ChatState)?;
+        let mut candidate = chat.clone();
+        let result = f(&mut candidate)?;
+        if candidate.id != id {
+            return Err(Error::InvalidState);
+        }
+        candidate.validate()?;
+        let previous = std::mem::replace(chat, candidate);
+        if let Err(error) = self.storage.commit(&self.state) {
+            if let Some(view) = self.storage.committed_view() {
+                self.state = view;
+            } else {
+                self.state.chats.insert(id, previous);
+            }
+            return Err(error);
+        }
+        if let Some(view) = self.storage.committed_view() {
+            self.state = view;
+        }
+        Ok(result)
+    }
     fn ingress_transaction<T>(
         &mut self,
         id: i32,
@@ -152,6 +184,14 @@ impl<S: Storage> Protocol<S> {
         f: impl FnOnce(&mut State) -> Result<T>,
     ) -> Result<T> {
         crate::ingress::application::transition(kind, id, || self.transaction(f))
+    }
+    pub(super) fn ingress_chat_transaction<T>(
+        &mut self,
+        id: i32,
+        kind: crate::ingress::application::Kind,
+        f: impl FnOnce(&mut Chat) -> Result<T>,
+    ) -> Result<T> {
+        crate::ingress::application::transition(kind, id, || self.transaction_for_chat(id, f))
     }
     /// Install an already-validated handshake. The transport driver must compare
     /// the server's claimed fingerprint before calling this method.
@@ -208,8 +248,7 @@ impl<S: Storage> Protocol<S> {
         if text.len() > 1024 * 1024 {
             return Err(Error::Capacity);
         }
-        self.transaction(|state| {
-            let chat = state.chats.get_mut(&id).ok_or(Error::ChatState)?;
+        self.transaction_for_chat(id, |chat| {
             let message = types::DecryptedMessage {
                 no_webpage: false,
                 silent,
@@ -235,15 +274,11 @@ impl<S: Storage> Protocol<S> {
             crate::storage::Operation::Send,
             action.to_bytes().len(),
         )?;
-        self.transaction(|state| {
-            prepare_action(state.chats.get_mut(&id).ok_or(Error::ChatState)?, action)
-        })
+        self.transaction_for_chat(id, |chat| prepare_action(chat, action))
     }
     pub fn rekey(&mut self, id: i32) -> Result<Option<SendEffect>> {
         self.admit(Some(id), crate::storage::Operation::Rekey, 0)?;
-        self.transaction(|state| {
-            crate::rekey::start(state.chats.get_mut(&id).ok_or(Error::ChatState)?)
-        })
+        self.transaction_for_chat(id, crate::rekey::start)
     }
     /// Confirm only the exact effect that completed. A late response cannot
     /// confirm replacement ciphertext produced by a concurrent withdrawal.
@@ -255,10 +290,13 @@ impl<S: Storage> Protocol<S> {
         effect: &SendEffect,
         returned_file: Option<Vec<u8>>,
     ) -> Result<()> {
-        self.transaction(|state| {
-            let Some(chat) = state.chats.get_mut(&effect.chat_id) else {
-                return Ok(());
-            };
+        if !self.running {
+            return Err(Error::NotRunning);
+        }
+        if !self.state.chats.contains_key(&effect.chat_id) {
+            return Ok(());
+        }
+        self.transaction_for_chat(effect.chat_id, |chat| {
             // A peer acknowledgement can remove the retained row before its RPC
             // response arrives; that response then has nothing left to mark.
             if let Some(item) = chat.outbox.get_mut(&effect.outgoing.seq_no)
@@ -318,13 +356,17 @@ impl<S: Storage> Protocol<S> {
                 .map_err(|_| Error::FrameRejected)?,
         );
         let key = crate::rekey::select_key(chat, fingerprint).ok_or(Error::FrameRejected)?;
+        let used_previous_key = chat
+            .previous_key
+            .as_ref()
+            .is_some_and(|previous| std::ptr::eq(key, previous));
         let body = decrypt_frame(key, frame, chat.in_direction())?;
         let header = framing::inspect_header(&body)?;
         let is_new = sequence::preflight_header(chat, &header)?;
         let raw = header.out_seq_no / 2;
         crate::rekey::check_buffered_key(chat, raw, fingerprint)?;
         if !is_new {
-            return self.ingress_transaction(
+            return self.ingress_chat_transaction(
                 id,
                 crate::ingress::application::Kind::Message,
                 |_| Ok(Effects::default()),
@@ -337,8 +379,7 @@ impl<S: Storage> Protocol<S> {
             _ => None,
         };
         let cutover = crate::rekey::received_key_cutover(chat, raw, fingerprint, action)?;
-        self.ingress_transaction(id, crate::ingress::application::Kind::Message, |state| {
-            let chat = state.chats.get_mut(&id).ok_or(Error::ChatState)?;
+        self.ingress_chat_transaction(id, crate::ingress::application::Kind::Message, |chat| {
             crate::rekey::fill_gap_provenance(chat)?;
             chat.incoming_key_cutover = cutover;
             if raw > chat.in_seq_no {
@@ -449,12 +490,15 @@ impl<S: Storage> Protocol<S> {
                 )?);
                 chat.resend_due = None;
             }
-            chat.messages_since_rekey = chat.messages_since_rekey.saturating_add(1);
             let adopted_at = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|_| Error::ChatState)?
                 .as_secs();
-            if crate::rekey::observe_key(chat, fingerprint, adopted_at)? {
+            let adopted = crate::rekey::observe_key(chat, fingerprint, adopted_at)?;
+            if !used_previous_key {
+                chat.messages_since_rekey = chat.messages_since_rekey.saturating_add(1);
+            }
+            if adopted {
                 effects
                     .sends
                     .push(prepare_action(chat, enums::DecryptedMessageAction::Noop)?);
@@ -486,25 +530,19 @@ impl<S: Storage> Protocol<S> {
             .collect())
     }
     pub fn acknowledge_delivery(&mut self, id: i32, sequence: i32) -> Result<()> {
-        self.transaction(|state| {
-            state
-                .chats
-                .get_mut(&id)
-                .ok_or(Error::ChatState)?
-                .deliveries
-                .remove(&sequence);
+        self.transaction_for_chat(id, |chat| {
+            chat.deliveries.remove(&sequence);
             Ok(())
         })
     }
     pub fn pause(&mut self, id: i32) -> Result<()> {
-        self.transaction(|state| {
-            state.chats.get_mut(&id).ok_or(Error::ChatState)?.paused = true;
+        self.transaction_for_chat(id, |chat| {
+            chat.paused = true;
             Ok(())
         })
     }
     pub fn resume(&mut self, id: i32) -> Result<()> {
-        self.transaction(|state| {
-            let chat = state.chats.get_mut(&id).ok_or(Error::ChatState)?;
+        self.transaction_for_chat(id, |chat| {
             chat.validate()?;
             if matches!(chat.state, ChatState::Suspended | ChatState::Closed) {
                 return Err(Error::ChatState);
@@ -533,16 +571,18 @@ impl<S: Storage> Protocol<S> {
                 self.state = view;
             }
         }
-        self.ingress_transaction(id, crate::ingress::application::Kind::Terminal, |state| {
-            let mode = state.mode;
-            let chat = state.chats.get_mut(&id).ok_or(Error::ChatState)?;
+        let mode = self.mode();
+        self.ingress_chat_transaction(id, crate::ingress::application::Kind::Terminal, |chat| {
             match mode {
                 crate::storage::StoreMode::Durable => chat.close_with_reason(reason),
                 crate::storage::StoreMode::Protected => {
                     chat.state = ChatState::Suspended;
                     chat.paused = true;
+                    chat.closed_reason.get_or_insert(reason);
                     chat.gaps.clear();
                     chat.gap_key_fingerprints.clear();
+                    chat.gap_end = None;
+                    chat.resend_due = None;
                     chat.outbox.clear();
                     chat.deliveries.clear();
                     chat.service_deliveries.clear();
@@ -553,5 +593,51 @@ impl<S: Storage> Protocol<S> {
             }
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod transaction_tests {
+    use super::*;
+    use crate::test_support::support::TestStorage;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn transaction_for_chat_rolls_back_on_error_and_validates_target_chat() -> Result<()> {
+        let storage = TestStorage::default();
+        let mut protocol = Protocol::open(storage.clone(), "11".repeat(32))?;
+        protocol.start()?;
+        protocol.insert_chat(Chat::new(7, 1, 2, true, ChatState::Requested))?;
+        assert_eq!(
+            protocol.mutate_chat(7, |chat| {
+                chat.ttl = 1;
+                Err::<(), _>(Error::Sequence)
+            }),
+            Err(Error::Sequence)
+        );
+        assert_eq!(
+            protocol.mutate_chat(7, |chat| {
+                chat.id = 8;
+                Ok(())
+            }),
+            Err(Error::InvalidState)
+        );
+        storage.failures.store(1, Ordering::Release);
+        assert_eq!(
+            protocol.mutate_chat(7, |chat| {
+                chat.ttl = 1;
+                Ok(())
+            }),
+            Err(Error::Storage)
+        );
+        assert_eq!(protocol.chat_record(7)?.ttl, 0);
+        assert_eq!(
+            storage
+                .load()?
+                .and_then(|mut state| state.chats.remove(&7))
+                .map(|chat| chat.ttl),
+            Some(0)
+        );
+        Ok(())
     }
 }

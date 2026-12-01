@@ -137,7 +137,10 @@ pub(crate) async fn download_bytes_guarded(
     }
     let expected =
         usize::try_from(crate::files::encrypted_size(parts.size)?).map_err(|_| Error::Capacity)?;
-    let mut encrypted = zeroize::Zeroizing::new(Vec::with_capacity(expected));
+    let mut encrypted = zeroize::Zeroizing::new(Vec::new());
+    encrypted
+        .try_reserve(expected.min(4 * 1024 * 1024))
+        .map_err(|_| Error::Capacity)?;
     let mut download = client.iter_download(reference);
     loop {
         guard()?;
@@ -153,6 +156,9 @@ pub(crate) async fn download_bytes_guarded(
         {
             return Err(Error::Media);
         }
+        encrypted
+            .try_reserve(bytes.len())
+            .map_err(|_| Error::Capacity)?;
         encrypted.extend_from_slice(&bytes);
     }
     if encrypted.len() != expected {
@@ -164,7 +170,10 @@ pub(crate) async fn download_bytes_guarded(
         }
         guard()?;
         // An abandoned worker result must scrub plaintext as well as ciphertext.
-        let mut plaintext = zeroize::Zeroizing::new(Vec::with_capacity(size));
+        let mut plaintext = zeroize::Zeroizing::new(Vec::new());
+        plaintext
+            .try_reserve_exact(size)
+            .map_err(|_| Error::Capacity)?;
         crate::files::decrypt_file(
             &mut encrypted.as_slice(),
             &mut *plaintext,
@@ -179,4 +188,49 @@ pub(crate) async fn download_bytes_guarded(
     })?
     .await
     .map_err(|_| Error::Storage)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types;
+    use grammers_session::storages::MemorySession;
+
+    #[tokio::test]
+    async fn ram_download_refuses_oversized_declared_media_before_request() -> Result<()> {
+        let pool = grammers_mtsender::SenderPool::new(Arc::new(MemorySession::default()), 123);
+        let client = Client::new(pool.handle.clone());
+        let key = FileKey::new(&[4; 32], &[8; 32])?;
+        let size = i64::MAX;
+        let media = types::DecryptedMessageMediaDocument {
+            thumb: Vec::new(),
+            thumb_w: 0,
+            thumb_h: 0,
+            mime_type: "application/octet-stream".into(),
+            size,
+            key: key.key().to_vec(),
+            iv: key.iv().to_vec(),
+            attributes: Vec::new(),
+            caption: String::new(),
+        }
+        .into();
+        let reference = MediaReference::new(
+            7,
+            &tl::types::EncryptedFile {
+                id: 1,
+                access_hash: 2,
+                dc_id: 2,
+                size,
+                key_fingerprint: key.fingerprint(),
+            },
+            &media,
+        )?;
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            download_bytes(&client, &reference, 1024),
+        )
+        .await;
+        assert!(matches!(result, Ok(Err(Error::Capacity))));
+        Ok(())
+    }
 }

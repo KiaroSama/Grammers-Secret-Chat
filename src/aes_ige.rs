@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use aes::cipher::{
-    BlockCipherDecBackend, BlockCipherDecClosure, BlockCipherDecrypt, BlockCipherEncBackend,
+    Array, BlockCipherDecBackend, BlockCipherDecClosure, BlockCipherDecrypt, BlockCipherEncBackend,
     BlockCipherEncClosure, BlockCipherEncrypt, BlockSizeUser, KeyInit, consts::U16,
 };
 use aes::{Aes256Dec, Aes256Enc};
@@ -110,29 +110,39 @@ impl BlockSizeUser for Blocks<'_> {
 
 impl BlockCipherEncClosure for Blocks<'_> {
     fn call<B: BlockCipherEncBackend<BlockSize = U16>>(self, backend: &B) {
+        let (mut plain, mut cipher) = (0u128, 0u128);
+        let mut mixed = Array::<u8, U16>::default();
         for block in self.blocks {
-            let plain = u128::from_ne_bytes(*block);
-            let mut mixed = (plain ^ *self.iv1).to_ne_bytes().into();
+            plain = u128::from_ne_bytes(*block);
+            mixed.0 = (plain ^ *self.iv1).to_ne_bytes();
             backend.encrypt_block_inplace(&mut mixed);
-            let cipher = u128::from_ne_bytes(mixed.into()) ^ *self.iv2;
+            cipher = u128::from_ne_bytes(mixed.0) ^ *self.iv2;
             *block = cipher.to_ne_bytes();
             *self.iv1 = cipher;
             *self.iv2 = plain;
         }
+        plain.zeroize();
+        cipher.zeroize();
+        mixed.0.zeroize();
     }
 }
 
 impl BlockCipherDecClosure for Blocks<'_> {
     fn call<B: BlockCipherDecBackend<BlockSize = U16>>(self, backend: &B) {
+        let (mut cipher, mut plain) = (0u128, 0u128);
+        let mut mixed = Array::<u8, U16>::default();
         for block in self.blocks {
-            let cipher = u128::from_ne_bytes(*block);
-            let mut mixed = (cipher ^ *self.iv2).to_ne_bytes().into();
+            cipher = u128::from_ne_bytes(*block);
+            mixed.0 = (cipher ^ *self.iv2).to_ne_bytes();
             backend.decrypt_block_inplace(&mut mixed);
-            let plain = u128::from_ne_bytes(mixed.into()) ^ *self.iv1;
+            plain = u128::from_ne_bytes(mixed.0) ^ *self.iv1;
             *block = plain.to_ne_bytes();
             *self.iv1 = cipher;
             *self.iv2 = plain;
         }
+        cipher.zeroize();
+        plain.zeroize();
+        mixed.0.zeroize();
     }
 }
 
@@ -142,10 +152,16 @@ mod tests {
     use grammers_crypto::aes as reference;
     use proptest::prelude::*;
 
+    fn random_test_32() -> [u8; 32] {
+        let mut out = std::array::from_fn(|i| i as u8);
+        getrandom::fill(&mut out).expect("test csprng");
+        out
+    }
+
     #[test]
     fn unaligned_buffers_match_reference() {
-        let key = [0x42; 32];
-        let iv = std::array::from_fn(|i| i as u8);
+        let key = random_test_32();
+        let iv = random_test_32();
         for len in [0, 16, 32, 48, 256, 4096] {
             let plain: Vec<_> = (0..len).map(|i| i as u8).collect();
             let mut expected = plain.clone();
@@ -166,13 +182,13 @@ mod tests {
     #[test]
     #[should_panic(expected = "AES-IGE buffer length must be a multiple of 16 bytes")]
     fn encryption_rejects_partial_blocks() {
-        ige_encrypt(&mut [0; 17], &[0; 32], &[0; 32]);
+        ige_encrypt(&mut [0; 17], &random_test_32(), &random_test_32());
     }
 
     #[test]
     #[should_panic(expected = "AES-IGE buffer length must be a multiple of 16 bytes")]
     fn decryption_rejects_partial_blocks() {
-        ige_decrypt(&mut [0; 15], &[0; 32], &[0; 32]);
+        ige_decrypt(&mut [0; 15], &random_test_32(), &random_test_32());
     }
 
     proptest! {

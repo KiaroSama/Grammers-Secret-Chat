@@ -17,12 +17,12 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
     name: Analyse Rust
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       # The findings go to the repository's security tab, which needs write.
@@ -36,10 +36,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Read pinned Rust toolchain
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          toolchain: '1.100.1'
+          toolchain: ${{ steps.pin.outputs.channel }}
 
       - name: Initialise CodeQL
         uses: github/codeql-action/init@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # v4

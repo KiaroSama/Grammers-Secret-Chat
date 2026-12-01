@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: gitleaks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_PROFILE_DEV_DEBUG: '0'
@@ -34,10 +34,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Read pinned Rust toolchain
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          toolchain: '1.100.1'
+          toolchain: ${{ steps.pin.outputs.channel }}
           components: rustfmt, clippy
       - name: Build only the audited scanner helper outside the checkout
         working-directory: ${{ runner.temp }}

@@ -233,7 +233,7 @@ impl SecretChat {
             self.rekey_rejected("invalid peer DH value")
         })?;
         let secret = new_secret()?;
-        let key = match dh_shared_key(&peer, &*secret, &p, Some(self.chat_id())) {
+        let key = match dh_shared_key(&peer, &secret[..], &p, Some(self.chat_id())) {
             Ok(key) => Zeroizing::new(key),
             Err(error) => {
                 self.close();
@@ -242,7 +242,7 @@ impl SecretChat {
         };
         let public = checked_public(g, &secret, &p, self.chat_id())?;
         let prepared = self.prepare_service_action(&json!({"id":ACCEPT,"fields":{
-            "exchange_id":exchange,"g_b":{"hex":hex::encode(public)},"key_fingerprint":key_fingerprint(&*key)?
+            "exchange_id":exchange,"g_b":{"hex":hex::encode(public)},"key_fingerprint":key_fingerprint(&key[..])?
         }}))?;
         self.rekey.exchange = Some(exchange);
         self.rekey.pending = Some(KeySlot(*key));
@@ -277,12 +277,12 @@ impl SecretChat {
                 return Ok(response);
             }
         };
-        let key = dh_shared_key(&peer, &*secret, &p, Some(self.chat_id())).and_then(|key| {
+        let key = dh_shared_key(&peer, &secret[..], &p, Some(self.chat_id())).and_then(|key| {
             let key = Zeroizing::new(key);
             let claimed = action["fields"]["key_fingerprint"]
                 .as_i64()
                 .ok_or_else(|| self.rekey_rejected("invalid key fingerprint"))?;
-            verify_dh_fingerprint(self.chat_id(), &*key, claimed)?;
+            verify_dh_fingerprint(self.chat_id(), &key[..], claimed)?;
             Ok(key)
         });
         let key = match key {
@@ -295,7 +295,7 @@ impl SecretChat {
         };
         // The CommitKey ciphertext belongs to the old key; switch only once it exists.
         let prepared = self.prepare_service_action(&json!({"id":COMMIT,"fields":{
-            "exchange_id":exchange,"key_fingerprint":key_fingerprint(&*key)?
+            "exchange_id":exchange,"key_fingerprint":key_fingerprint(&key[..])?
         }}))?;
         self.adopt_rekey_key(KeySlot(*key), false)?;
         Ok(vec![prepared])
@@ -320,7 +320,7 @@ impl SecretChat {
         let claimed = action["fields"]["key_fingerprint"]
             .as_i64()
             .ok_or_else(|| self.rekey_rejected("invalid key fingerprint"))?;
-        if verify_dh_fingerprint(self.chat_id(), &*key, claimed).is_err() {
+        if verify_dh_fingerprint(self.chat_id(), &key[..], claimed).is_err() {
             self.close();
             return Err(self.rekey_rejected("rekey commitment failed its fingerprint check"));
         }
@@ -494,7 +494,7 @@ pub fn collision(mine: i64, theirs: i64) -> Result<String, String> {
 
 /// Port of `exchange_id_contract` (`rust/adapters/rekey_adapter.py:16`).
 pub fn exchange_id_contract() -> Result<bool, String> {
-    let _id = exchange_id()?;
+    exchange_id()?;
     Ok(true)
 }
 

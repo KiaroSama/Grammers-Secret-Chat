@@ -4,9 +4,10 @@
 #[allow(dead_code)]
 #[path = "common/mod.rs"]
 mod common;
-use common::{Level, log};
+use common::{Level, diagnostic};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::ExitCode,
@@ -14,6 +15,9 @@ use std::{
 #[path = "matrix-evidence/coverage.rs"]
 mod coverage;
 pub use coverage::check_coverage;
+#[path = "matrix-evidence/doctests.rs"]
+mod doctests;
+use doctests::check_doctests;
 pub const EXPECTED_CASES: usize = 1851;
 pub const SUPPLEMENTAL_CASES: [&str; 9] = [
     "unittests src/lib.rs::aes_ige::tests::decryption_rejects_partial_blocks - should panic",
@@ -28,12 +32,28 @@ pub const SUPPLEMENTAL_CASES: [&str; 9] = [
 ];
 pub const LEGS: [&str; 7] = [
     "rust-ubuntu-24.04-x86_64-1.95.0-debug",
-    "rust-ubuntu-24.04-x86_64-1.100.1-debug",
-    "rust-ubuntu-24.04-x86_64-1.100.1-release",
-    "rust-ubuntu-24.04-x86_64-1.100.1-portable-aes",
-    "rust-ubuntu-24.04-arm-aarch64-1.100.1-release",
-    "rust-windows-2025-x86_64-1.100.1-release",
-    "rust-windows-11-arm-aarch64-1.100.1-release",
+    concat!(
+        "rust-ubuntu-24.04-x86_64-",
+        env!("KIARO_PINNED_RUST"),
+        "-debug"
+    ),
+    concat!(
+        "rust-ubuntu-24.04-x86_64-",
+        env!("KIARO_PINNED_RUST"),
+        "-release"
+    ),
+    concat!(
+        "rust-ubuntu-24.04-x86_64-",
+        env!("KIARO_PINNED_RUST"),
+        "-portable-aes"
+    ),
+    concat!(
+        "rust-ubuntu-24.04-arm-aarch64-",
+        env!("KIARO_PINNED_RUST"),
+        "-release"
+    ),
+    WINDOWS_LEGS[0],
+    WINDOWS_LEGS[1],
 ];
 pub const LIVE_CASES: [&str; 10] = [
     "tests/rust_live_interop.rs::both_ends_agree_on_key_fingerprint",
@@ -48,8 +68,16 @@ pub const LIVE_CASES: [&str; 10] = [
     "tests/rust_live_interop.rs::delete_both_sides_removes_peer_chat",
 ];
 pub const WINDOWS_LEGS: [&str; 2] = [
-    "rust-windows-2025-x86_64-1.100.1-release",
-    "rust-windows-11-arm-aarch64-1.100.1-release",
+    concat!(
+        "rust-windows-2025-x86_64-",
+        env!("KIARO_PINNED_RUST"),
+        "-release"
+    ),
+    concat!(
+        "rust-windows-11-arm-aarch64-",
+        env!("KIARO_PINNED_RUST"),
+        "-release"
+    ),
 ];
 pub const WINDOWS_CASES: [&str; 3] = [
     "unittests src/lib.rs::storage::contract_tests::file_backend_is_owner_only",
@@ -219,7 +247,7 @@ pub fn parse_record(text: &str, leg: &str, policy: &Policy) -> Result<BTreeSet<S
             labels.push(label);
             continue;
         }
-        if policy.supplemental.is_empty() && line.starts_with("Doc-tests ") {
+        if line.starts_with("Doc-tests ") {
             labels.push(line.to_owned());
             continue;
         }
@@ -293,6 +321,9 @@ pub fn parse_record(text: &str, leg: &str, policy: &Policy) -> Result<BTreeSet<S
     let mut cases = BTreeSet::new();
     let mut ignored = BTreeSet::new();
     for (label, suite) in labels.into_iter().zip(suites) {
+        if label.starts_with("Doc-tests ") {
+            continue;
+        }
         for (name, skipped) in suite.rows {
             let id = format!("{label}::{name}");
             if !cases.insert(id.clone()) {
@@ -419,9 +450,14 @@ pub fn strip_ansi(text: &str) -> String {
     }
     output
 }
-const USAGE: &str = "Usage: matrix-evidence RECORDS [--manifest LEGACY_JSON | --current-manifest JSON] [--expect-legs N]\n       matrix-evidence --coverage LLVM_JSON\n\nThe default is the bundled current executable inventory. Current JSON lists unique test identities in expected and, optionally, a platform_excluded object mapping leg names to cfg-absent identities. Declared live tests and the three Windows filesystem contract ignores remain collected and are verified separately. --manifest selects the historical migration inventory.";
+const USAGE: &str = "Usage: matrix-evidence RECORDS [--manifest LEGACY_JSON | --current-manifest JSON] [--expect-legs N]\n       matrix-evidence --coverage LLVM_JSON\n       matrix-evidence --doctests RUSTDOC_LOG\n\nThe default is the bundled current executable inventory. Current JSON lists unique test identities in expected and, optionally, a platform_excluded object mapping leg names to cfg-absent identities. Declared live tests and the three Windows filesystem contract ignores remain collected and are verified separately. --manifest selects the historical migration inventory.";
 
+#[cfg(test)]
 pub fn run(arguments: impl IntoIterator<Item = String>) -> Result<String, String> {
+    run_os(arguments.into_iter().map(OsString::from))
+}
+
+fn run_os(arguments: impl IntoIterator<Item = OsString>) -> Result<String, String> {
     let mut directory = PathBuf::from("records");
     let mut have_directory = false;
     let mut manifest = None;
@@ -430,12 +466,21 @@ pub fn run(arguments: impl IntoIterator<Item = String>) -> Result<String, String
     let mut current = true;
     let mut args = arguments.into_iter();
     while let Some(arg) = args.next() {
-        match arg.as_str() {
+        match arg.to_str().unwrap_or_default() {
             "--current-manifest" if manifest.is_none() => {
                 current = true;
                 manifest = Some(PathBuf::from(
                     args.next().ok_or("--current-manifest requires a path")?,
                 ));
+            }
+            "--doctests" if !supplied => {
+                let path = args.next().ok_or("--doctests requires a log path")?;
+                if args.next().is_some() {
+                    return Err("--doctests must be used alone with its log path".into());
+                }
+                let text = fs::read_to_string(path).map_err(|_| "Doctest log could not be read")?;
+                check_doctests(&text)?;
+                return Ok("All four documentation modules passed a doctest".into());
             }
             "--coverage" if !supplied => {
                 let path = args.next().ok_or("--coverage requires a summary path")?;
@@ -457,10 +502,11 @@ pub fn run(arguments: impl IntoIterator<Item = String>) -> Result<String, String
                 count = args
                     .next()
                     .ok_or("--expect-legs requires a count")?
-                    .parse()
-                    .map_err(|_| "invalid expected leg count")?
+                    .to_str()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or("invalid expected leg count")?
             }
-            _ if !arg.starts_with('-') && !have_directory => {
+            _ if !arg.as_encoded_bytes().starts_with(b"-") && !have_directory => {
                 directory = arg.into();
                 have_directory = true;
             }
@@ -483,9 +529,13 @@ pub fn run(arguments: impl IntoIterator<Item = String>) -> Result<String, String
     check_matrix(&directory, &policy, count)
 }
 fn main() -> ExitCode {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    common::with_log("matrix-evidence", cli)
+}
+
+fn cli() -> ExitCode {
+    let args = std::env::args_os().skip(1).collect::<Vec<_>>();
     if let [flag] = args.as_slice() {
-        match flag.as_str() {
+        match flag.to_str().unwrap_or_default() {
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
@@ -497,15 +547,16 @@ fn main() -> ExitCode {
             _ => {}
         }
     }
-    match run(args) {
+    match run_os(args) {
         Ok(summary) => {
-            log(Level::Info, summary);
+            diagnostic(Level::Info, summary, "Rust evidence checks passed");
             ExitCode::SUCCESS
         }
         Err(error) => {
-            log(
+            diagnostic(
                 Level::Error,
                 format_args!("Rust matrix evidence rejected: {error}"),
+                "Rust matrix evidence rejected",
             );
             ExitCode::FAILURE
         }

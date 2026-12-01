@@ -1,4 +1,5 @@
 mod helpers;
+mod incoming;
 mod machine;
 mod receive_guard;
 mod retained_text;
@@ -8,12 +9,12 @@ pub mod typed_state;
 pub use helpers::*;
 pub use machine::{Effects, Event, Protocol, SendEffect, ServiceEvent};
 pub(crate) use machine::{prepare_action, rewrite_retained_as_deletes};
-pub(crate) use snapshot::PersistedProtocolState;
+pub use snapshot::{PersistedExchangeRole, PersistedProtocolState};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::BTreeMap;
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use crate::errors::SecretChatError;
 
@@ -116,7 +117,7 @@ pub struct SecretChat {
     pub(crate) key_lifecycle: KeyLifecycleState,
     pub(crate) active_key: Option<KeySlot>,
     pub(crate) rekey: crate::ported::rekey::RuntimeRekey,
-    pending_frames: Vec<Value>,
+    pending_frames: BTreeMap<i64, incoming::PendingFrame>,
     pending_frame_keys: BTreeMap<i64, i64>,
     ready_messages: Vec<AcceptedMessage>,
     gap_requested: bool,
@@ -154,7 +155,7 @@ impl SecretChat {
             key_lifecycle: KeyLifecycleState::Unset,
             active_key: None,
             rekey: crate::ported::rekey::RuntimeRekey::default(),
-            pending_frames: Vec::new(),
+            pending_frames: BTreeMap::new(),
             pending_frame_keys: BTreeMap::new(),
             ready_messages: Vec::new(),
             gap_requested: false,
@@ -323,206 +324,5 @@ impl SecretChat {
         let first = accepted.remove(0);
         self.ready_messages.extend(accepted);
         Ok(first)
-    }
-
-    /// Accept a frame and return every message whose preceding gap has closed.
-    /// Authenticated queued messages and replays return an empty batch.
-    pub fn receive_encrypted_frames(
-        &mut self,
-        frame: &[u8],
-    ) -> Result<Vec<AcceptedMessage>, SecretChatError> {
-        if self.state == ChatState::Closed {
-            return Err(SecretChatError::ChatClosed {
-                chat_id: self.chat_id,
-                reason: "chat is closed".into(),
-            });
-        }
-        if frame.len() > MAX_ENCRYPTED_FRAME_LEN {
-            return Err(SecretChatError::MessageRejected {
-                chat_id: Some(self.chat_id),
-                reason: "the encrypted frame exceeds the local size limit".into(),
-            });
-        }
-        if self.active_key.is_none() {
-            return Err(SecretChatError::ChatNotReady {
-                chat_id: self.chat_id,
-                state: format!("{:?}", self.state).to_lowercase(),
-            });
-        }
-        let (key_slot, key_bytes) = self.select_receiving_key(frame)?;
-
-        let chat_id = self.chat_id;
-        let rejected = |reason| SecretChatError::MessageRejected {
-            chat_id: Some(chat_id),
-            reason,
-        };
-        let decrypted_body = Zeroizing::new(decrypt_frame(&*key_bytes, frame, self.in_x())?);
-        let fingerprint = key_fingerprint(&*key_bytes)?;
-        if self.authenticated_replay(&decrypted_body, fingerprint)? {
-            return Ok(Vec::new());
-        }
-        let unwrapped = crate::ported::framing::unwrap(decrypted_body.to_vec(), Some(chat_id))
-            .map_err(|err| rejected(sanitize_error_reason(&err)))?;
-        if unwrapped.get("error_type").is_some() {
-            if unwrapped["fatal"] == true {
-                self.close();
-            }
-            return Err(rejected(
-                unwrapped["reason"]
-                    .as_str()
-                    .unwrap_or("invalid message wrapper")
-                    .to_owned(),
-            ));
-        }
-
-        let state_json = json!({
-            "id": self.chat_id,
-            "is_outbound": self.is_outbound(),
-            "in_seq_no": self.in_seq_no,
-            "out_seq_no": self.out_seq_no,
-            "peer_in_seq_no": self.peer_in_seq_no,
-            "layer": self.negotiated_layer,
-            "wrapper_layer": self.wrapper_layer,
-            "gap_requested": self.gap_requested,
-            "gap_end": self.gap_end,
-            "resend_due": self.resend_due.map(|span| [span.0, span.1]),
-        });
-        let mut frame_json = json!({
-            "body": hex::encode(&*decrypted_body),
-            "file": Value::Null,
-        });
-        match crate::ported::sequence::preflight(
-            state_json.clone(),
-            frame_json.clone(),
-            self.pending_frames.clone(),
-        ) {
-            Ok(false) => return Ok(Vec::new()),
-            Ok(true) => (),
-            Err(error) => {
-                self.close();
-                return Err(rejected(sanitize_error_reason(&error)));
-            }
-        }
-        if unwrapped["out_seq_no"]
-            .as_i64()
-            .is_some_and(|wire| wire / 2 > self.in_seq_no)
-        {
-            let pending_bytes = self.pending_frames.iter().fold(0usize, |total, record| {
-                total.saturating_add(record["body"].as_str().map_or(0, |body| body.len() / 2))
-            });
-            if pending_bytes.saturating_add(decrypted_body.len()) > MAX_PENDING_FRAME_BYTES {
-                self.close();
-                return Err(rejected(
-                    "the incoming gap exceeds the local byte limit".into(),
-                ));
-            }
-        }
-        let mut decoded = crate::ported::schema_secret_tl::decode_object(
-            hex::encode(&*decrypted_body),
-            "DecryptedMessageLayer".into(),
-            0,
-        )
-        .map_err(|err| rejected(sanitize_error_reason(&err)))?;
-        let action = decoded["object"]["fields"]["message"]["fields"]
-            .get("action")
-            .cloned();
-        let sequence = unwrapped["out_seq_no"]
-            .as_i64()
-            .ok_or_else(|| rejected("invalid authenticated outgoing counter".into()))?
-            / 2;
-        let key_cutover =
-            match self.received_key_cutover(sequence, fingerprint, key_slot, action.as_ref()) {
-                Ok(cutover) => cutover,
-                Err(error) => {
-                    self.close();
-                    return Err(error);
-                }
-            };
-        let announced = action
-            .as_ref()
-            .filter(|action| action["id"] == 0xf3048883_u32)
-            .and_then(|action| action["fields"]["layer"].as_i64())
-            .unwrap_or(self.negotiated_layer);
-        let immediate = action.filter(|action| action["id"] == 0x511110b0_u32);
-        if immediate.is_some() {
-            decoded["object"]["fields"]["message"]["fields"]["action"] =
-                json!({"id":0xa82fdd63_u32,"fields":{}});
-            frame_json["body"] = json!(
-                crate::ported::schema_secret_tl::encode_object(decoded["object"].clone())
-                    .map_err(|err| rejected(sanitize_error_reason(&err)))?
-            );
-        }
-        let seq_result = match crate::ported::sequence::accept(
-            state_json,
-            frame_json,
-            self.pending_frames.clone(),
-        ) {
-            Ok(result) => result,
-            Err(error) => {
-                self.close();
-                return Err(rejected(sanitize_error_reason(&error)));
-            }
-        };
-        let ready = seq_result["ready"].as_array().cloned().unwrap_or_default();
-        let new_state = &seq_result["state"];
-        let accepted = ready
-            .iter()
-            .map(|record| accepted_record(record, chat_id))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        // Commit state updates only after every cryptographic, schema, and sequence check succeeded.
-        self.in_seq_no = new_state["in_seq_no"].as_i64().unwrap_or(self.in_seq_no);
-        self.peer_in_seq_no = new_state["peer_in_seq_no"]
-            .as_i64()
-            .unwrap_or(self.peer_in_seq_no);
-        self.negotiated_layer = new_state["layer"]
-            .as_i64()
-            .unwrap_or(self.negotiated_layer)
-            .max(announced);
-        self.wrapper_layer = new_state["wrapper_layer"]
-            .as_i64()
-            .unwrap_or(self.wrapper_layer);
-        self.gap_requested = new_state["gap_requested"] == true;
-        self.gap_end = new_state["gap_end"].as_i64();
-        self.resend_due = sequence_span(&new_state["resend_due"]);
-        if let Some(span) = sequence_span(&seq_result["resend"]) {
-            self.resend_request = Some(span);
-        } else if !self.gap_requested {
-            self.resend_request = None;
-        }
-        if let Some(pending) = seq_result["pending"].as_array() {
-            self.pending_frames = pending.clone();
-        }
-        self.pending_frame_keys.insert(sequence, fingerprint);
-        self.pending_frame_keys
-            .retain(|sequence, _| *sequence >= self.in_seq_no);
-        self.rekey.incoming_key_cutover = key_cutover;
-
-        if let Some(action) = immediate {
-            self.immediate_actions.push(action);
-        }
-        if key_slot == 1 {
-            self.adopt_rekey_key(KeySlot(*key_bytes), true)?;
-            self.rekey.pending_noop = true;
-        } else if key_slot == 0 && self.rekey.previous.is_some() {
-            self.rekey.confirmed = true;
-        }
-        if key_slot != 2 {
-            self.rekey.messages = self.rekey.messages.saturating_add(1);
-        }
-        for message in &accepted {
-            if let Some(ttl_raw) = message
-                .action
-                .as_ref()
-                .filter(|act| act["id"] == 0xa173_3aec_u32)
-                .and_then(|act| act["fields"]["ttl_seconds"].as_i64())
-                .and_then(|v| i32::try_from(v).ok())
-                .filter(|v| *v >= 0)
-            {
-                self.ttl = ttl_raw;
-            }
-        }
-        self.retire_previous_key_if_settled();
-        Ok(accepted)
     }
 }

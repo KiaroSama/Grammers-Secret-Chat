@@ -5,9 +5,9 @@ use serde_json::{Value, json};
 use std::{collections::VecDeque, sync::Mutex};
 
 pub const DH_BITS: usize = 2048;
-const ROUNDS: i64 = 15;
 const SMALL_PRIMES: [u8; 15] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
-static SAFE_PRIMES: Mutex<VecDeque<(BigInt, bool)>> = Mutex::new(VecDeque::new());
+type SafePrimes = Mutex<VecDeque<(i32, Vec<u8>)>>;
+static SAFE_PRIMES: SafePrimes = Mutex::new(VecDeque::new());
 
 fn integer(raw: &[u8]) -> BigInt {
     BigInt::from_signed_bytes_be(raw)
@@ -60,23 +60,25 @@ fn probable(n: &BigInt, rounds: i64) -> Result<bool, String> {
     Ok(true)
 }
 
-fn safe_prime(p: &BigInt) -> Result<bool, String> {
-    let mut cache = SAFE_PRIMES
-        .lock()
-        .map_err(|_| "RuntimeError: prime cache unavailable")?;
-    if let Some(i) = cache.iter().position(|(n, _)| n == p)
-        && let Some(entry) = cache.remove(i)
+fn verified_prime(cache: &SafePrimes, p: &BigUint, g: i32) -> Result<bool, String> {
+    let entry = (g, p.to_bytes_be());
+    let unavailable = "RuntimeError: prime cache unavailable";
+    if cache.lock().map_err(|_| unavailable)?.contains(&entry) {
+        return Ok(true);
+    }
+    if !grammers_crypto::check_dh_prime(p, g)
+        .map_err(|_| "RuntimeError: OS randomness unavailable")?
     {
-        let result = entry.1;
+        return Ok(false);
+    }
+    let mut cache = cache.lock().map_err(|_| unavailable)?;
+    if !cache.contains(&entry) {
+        if cache.len() == 8 {
+            cache.pop_front();
+        }
         cache.push_back(entry);
-        return Ok(result);
     }
-    let result = probable(p, ROUNDS)? && probable(&((p - 1u8) >> 1u8), ROUNDS)?;
-    if cache.len() == 8 {
-        cache.pop_front();
-    }
-    cache.push_back((p.clone(), result));
-    Ok(result)
+    Ok(true)
 }
 
 fn residue(g: &BigInt, p: &BigInt) -> bool {
@@ -98,19 +100,25 @@ fn validation(reason: Option<&str>, chat: Option<Vec<u8>>) -> Value {
         return json!({"ok": true, "value": null});
     };
     let message = format!("refused the key exchange: {reason}");
-    let message = chat.map_or_else(
-        || message.clone(),
-        |id| format!("[chat {}] {message}", integer(&id)),
-    );
+    let message = match chat {
+        Some(id) => format!("[chat {}] {message}", integer(&id)),
+        None => message,
+    };
     json!({"ok": false, "error_type": "grammers_secret_chat.errors.ParameterRejected", "reason": reason, "message": message})
 }
 
 pub fn is_probable_prime(n: Vec<u8>, rounds: Option<i64>) -> Result<bool, String> {
-    probable(&integer(&n), rounds.unwrap_or(ROUNDS))
+    probable(&integer(&n), rounds.unwrap_or(30))
 }
 
 pub fn is_safe_prime(p: Vec<u8>) -> Result<bool, String> {
-    safe_prime(&integer(&p))
+    let p = integer(&p);
+    if p <= BigInt::from(7u8) {
+        // The generic adapter also accepts small safe primes outside the DH range.
+        return Ok(matches!(u8::try_from(&p), Ok(5 | 7)));
+    }
+    glass_pumpkin::safe_prime::check(p.magnitude())
+        .map_err(|_| "RuntimeError: OS randomness unavailable".into())
 }
 
 pub fn generator_is_quadratic_residue(g: Vec<u8>, p: Vec<u8>) -> Result<bool, String> {
@@ -127,7 +135,11 @@ pub fn check_config(g: Vec<u8>, p: Vec<u8>, chat_id: Option<Vec<u8>>) -> Result<
         Some(
             "the generator does not generate the subgroup of order (p-1)/2 for this prime, or is not one of the six the protocol defines",
         )
-    } else if !safe_prime(&p)? {
+    } else if !verified_prime(
+        &SAFE_PRIMES,
+        p.magnitude(),
+        i32::try_from(&g).unwrap_or_default(),
+    )? {
         Some("the prime is not a safe prime: p and (p-1)/2 must both be prime")
     } else {
         None
@@ -166,6 +178,8 @@ mod tests {
     fn distinguishes_prime_from_composite_and_checks_both_safe_prime_factors() {
         assert_eq!(is_probable_prime(vec![97], None), Ok(true));
         assert_eq!(is_probable_prime(vec![91], None), Ok(false));
+        assert_eq!(is_safe_prime(vec![5]), Ok(true));
+        assert_eq!(is_safe_prime(vec![7]), Ok(true));
         assert_eq!(is_safe_prime(vec![11]), Ok(true));
         assert_eq!(is_safe_prime(vec![13]), Ok(false));
     }
@@ -182,18 +196,36 @@ mod tests {
     }
 
     #[test]
+    fn ported_dh_invalid_primes_do_not_evict_valid_prime_cache() -> Result<(), String> {
+        let cache = SafePrimes::default();
+        let composite = (BigUint::from(1u8) << 2048usize) - 1u32;
+        let valid = num_bigint::BigInt::parse_bytes(RFC_3526_GROUP_14.as_bytes(), 16)
+            .ok_or("Invalid RFC 3526 group 14 test fixture")?;
+        assert!(verified_prime(&cache, valid.magnitude(), 2)?);
+        for offset in 0..8u32 {
+            let candidate = &composite - offset * 6;
+            assert!(!verified_prime(&cache, &candidate, 4)?);
+        }
+        let cache = cache.lock().map_err(|_| "prime cache unavailable")?;
+        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.front(), Some(&(2, valid.magnitude().to_bytes_be())));
+        Ok(())
+    }
+
+    const RFC_3526_GROUP_14: &str = concat!(
+        "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74",
+        "020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437",
+        "4FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED",
+        "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF05",
+        "98DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB",
+        "9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B",
+        "E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718",
+        "3995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF",
+    );
+
+    #[test]
     fn accepts_rfc_3526_group_14() -> Result<(), String> {
-        let digits = concat!(
-            "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74",
-            "020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437",
-            "4FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED",
-            "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF05",
-            "98DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB",
-            "9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B",
-            "E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718",
-            "3995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF",
-        );
-        let p = num_bigint::BigInt::parse_bytes(digits.as_bytes(), 16)
+        let p = num_bigint::BigInt::parse_bytes(RFC_3526_GROUP_14.as_bytes(), 16)
             .ok_or("Invalid RFC 3526 group 14 test fixture")?;
         assert_eq!(
             check_config(vec![2], p.to_signed_bytes_be(), None)?["ok"],

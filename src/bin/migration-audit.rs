@@ -5,6 +5,7 @@
 #[path = "common/mod.rs"]
 mod common;
 use common::{Level, log};
+use partitions::check_current_cases;
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -26,6 +27,10 @@ struct CurrentInventory {
     expected: BTreeSet<String>,
 }
 fn main() -> ExitCode {
+    common::with_log("migration-audit", run)
+}
+
+fn run() -> ExitCode {
     const USAGE: &str = "Usage: migration-audit [--require-complete]\n\nInspect the archived Python-to-Rust migration ledger.";
     let mut args = std::env::args_os().skip(1);
     let argument = args.next();
@@ -95,10 +100,10 @@ fn audit() -> Result<bool, Box<dyn std::error::Error>> {
             .values()
             .any(|name| name.is_empty() || !rust_cases.contains(name))
         || ledger.mappings.values().collect::<BTreeSet<_>>().len() != ledger.mappings.len()
-        || !rust_cases.is_subset(&current.expected)
     {
         return Err("Invalid case mapping".into());
     }
+    check_current_cases(&rust_cases, &current.expected)?;
     log(
         Level::Info,
         format_args!("Baseline: {}", ledger.baseline_commit),

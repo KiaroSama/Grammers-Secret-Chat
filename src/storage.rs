@@ -4,6 +4,8 @@ mod audit_tests;
 #[cfg(test)]
 mod contract_tests;
 mod directory;
+mod encrypted;
+pub use encrypted::{EncryptedFileStorage, migrate_plaintext_to_encrypted};
 #[cfg(test)]
 mod foundation;
 #[cfg(test)]
@@ -51,6 +53,30 @@ pub struct State {
     pub private_records: BTreeMap<String, SecretRecord>,
 }
 impl State {
+    pub(crate) fn same_contents(&self, other: &Self) -> bool {
+        use subtle::ConstantTimeEq;
+        self.version == other.version
+            && self.mode == other.mode
+            && bool::from(
+                self.authorization
+                    .as_bytes()
+                    .ct_eq(other.authorization.as_bytes()),
+            )
+            && self.settings == other.settings
+            && self.chats.len() == other.chats.len()
+            && self
+                .chats
+                .iter()
+                .zip(&other.chats)
+                .all(|((id, chat), (other_id, other))| id == other_id && chat.same_contents(other))
+            && self.private_records.len() == other.private_records.len()
+            && self.private_records.iter().zip(&other.private_records).all(
+                |((name, record), (other_name, other))| {
+                    name == other_name && bool::from(record.as_bytes().ct_eq(other.as_bytes()))
+                },
+            )
+    }
+
     pub fn empty(authorization: String) -> Result<Self> {
         if authorization.len() != 64 || !authorization.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(Error::Authorization);

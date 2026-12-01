@@ -151,6 +151,12 @@ impl Recorder {
             dropped,
         }
     }
+    /// Subscribe before checking state to avoid missing a concurrent event.
+    #[allow(dead_code)]
+    pub fn changed(&self) -> tokio::sync::futures::Notified<'_> {
+        self.inner.changed.notified()
+    }
+
     pub async fn wait_for(
         &self,
         name: &'static str,

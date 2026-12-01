@@ -18,8 +18,9 @@ The subsequent core, native, and regression suites remain enabled alongside them
 
 `migration-audit --require-complete` verifies the historical mapping: all 1851
 legacy cases have distinct native identities, the owner ledgers agree, and every
-mapped identity remains in the current executable inventory. This is a metadata
-check. Its success does not establish that any test has run.
+mapped test remains in the current executable inventory. The verifier checks
+explicit replacements for six moved tests without rewriting their archived
+names. This check does not establish that any test has run.
 
 `matrix-evidence` verifies actual Cargo execution logs against
 `current-rust-cases.json`, the separate inventory of the current source. It checks
@@ -57,11 +58,12 @@ passed or used as evidence of a new real-account run. Use the
 [current workflow harness procedure](../docs/interop-testing.md) with controlled
 accounts when those checks are required.
 
-Windows also collects and explicitly ignores three Unix filesystem contracts:
-owner-only Unix permissions, symlink privileges, and directory fsync behavior.
-These are different from tests compiled only under `cfg(unix)`. The current
-manifest lists the latter under `platform_excluded`; it cannot relabel a collected
-platform ignore as an absent test. All other collected tests must execute.
+The v0.7.0 native inventory lists 2,331 identities. Both Windows legs omit the
+same 19 tests at compile time and collect 2,312. The manifest lists omitted tests
+under `platform_excluded`. Windows also collects and explicitly ignores three Unix
+filesystem contracts: owner-only permissions, symlink privileges, and directory
+sync behavior. A collected ignore cannot count as a compile-time exclusion.
+CI checks the four Rust documentation examples separately.
 
 Independent reference encoders emitted the historical expected vectors before
 removal of the old implementation. Project corrections and upstream updates use

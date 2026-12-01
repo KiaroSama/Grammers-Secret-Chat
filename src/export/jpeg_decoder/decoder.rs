@@ -176,11 +176,11 @@ impl<R: Read> Decoder<R> {
                     1 => match frame.precision {
                         2..=8 => PixelFormat::L8,
                         9..=16 => PixelFormat::L16,
-                        _ => panic!(),
+                        _ => return None,
                     },
                     3 => PixelFormat::RGB24,
                     4 => PixelFormat::CMYK32,
-                    _ => panic!(),
+                    _ => return None,
                 };
 
                 Some(ImageInfo {

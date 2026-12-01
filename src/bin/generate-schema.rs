@@ -6,11 +6,15 @@ use std::process::ExitCode;
 #[path = "common/atomic.rs"]
 mod atomic;
 mod common;
-use common::{Level, log};
+use common::{Level, diagnostic, log};
 
 const USAGE: &str = "Usage: generate-schema [--schema PATH] [--out JSON_PATH | --output RUST_PATH] [--check] [--debug]\n\nGenerates a deterministic constructor manifest (--out, the default) or a standalone Rust schema module (--output). Rust generation uses the bundled schema unless --schema is supplied and requires rustfmt on PATH. --check validates existing output without changing it.";
 
 fn main() -> ExitCode {
+    common::with_log("generate-schema", run)
+}
+
+fn run() -> ExitCode {
     let mut schema_path = PathBuf::from("schema/end-to-end.tl");
     let mut out_path = PathBuf::from("schema/secret_tl.generated.json");
     let mut check_only = false;
@@ -19,9 +23,9 @@ fn main() -> ExitCode {
     let mut manifest_explicit = false;
     let mut rust_output = None;
 
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
-        match arg.as_str() {
+        match arg.to_str().unwrap_or_default() {
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
@@ -83,7 +87,11 @@ fn main() -> ExitCode {
     let source = match loaded {
         Ok(s) => s,
         Err(err) => {
-            log(Level::Error, format_args!("Cannot read schema: {err}"));
+            diagnostic(
+                Level::Error,
+                format_args!("Cannot read schema: {err}"),
+                "Cannot read schema",
+            );
             return ExitCode::from(1);
         }
     };
@@ -99,7 +107,11 @@ fn main() -> ExitCode {
     ) {
         Ok(v) => v,
         Err(err) => {
-            log(Level::Error, format_args!("Schema parse failed: {err}"));
+            diagnostic(
+                Level::Error,
+                format_args!("Schema parse failed: {err}"),
+                "Schema parse failed",
+            );
             return ExitCode::from(1);
         }
     };
@@ -120,9 +132,10 @@ fn main() -> ExitCode {
     let mut rendered = match serde_json::to_string_pretty(&inspected) {
         Ok(s) => s,
         Err(err) => {
-            log(
+            diagnostic(
                 Level::Error,
                 format_args!("Failed to serialize schema output: {err}"),
+                "Failed to serialize schema output",
             );
             return ExitCode::from(1);
         }
@@ -133,9 +146,10 @@ fn main() -> ExitCode {
         let existing = match std::fs::read_to_string(&out_path) {
             Ok(existing) => existing,
             Err(err) => {
-                log(
+                diagnostic(
                     Level::Error,
                     format_args!("Cannot read the existing manifest: {err}"),
+                    "Cannot read the existing manifest",
                 );
                 return ExitCode::FAILURE;
             }
@@ -161,9 +175,10 @@ fn main() -> ExitCode {
         );
     }
     if let Err(err) = atomic::write(&out_path, rendered.as_bytes()) {
-        log(
+        diagnostic(
             Level::Error,
             format_args!("Failed to atomically replace the schema manifest: {err}"),
+            "Failed to atomically replace or sync the schema manifest",
         );
         return ExitCode::from(1);
     }

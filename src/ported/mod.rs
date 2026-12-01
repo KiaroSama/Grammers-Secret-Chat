@@ -3,23 +3,17 @@
 //! Each submodule is lifted directly from its gated `rust/*-rs/src/port.rs`
 //! with all PyO3 FFI bindings and Python wrappers stripped.
 
-#[allow(dead_code, clippy::all)]
 pub mod actions;
 #[allow(dead_code, clippy::all)]
 pub mod async_seam_proof;
-#[allow(dead_code, clippy::all)]
 pub mod crypto;
-#[allow(dead_code, clippy::all)]
 pub mod dh;
 #[allow(dead_code, clippy::all)]
 pub mod entities;
-#[allow(dead_code, clippy::all)]
 pub mod errors;
 #[allow(dead_code, clippy::all)]
 pub mod establishment;
-#[allow(dead_code, clippy::all)]
 pub mod framing;
-#[allow(dead_code, clippy::all)]
 pub mod handshake;
 #[allow(dead_code, clippy::all)]
 pub mod locking;
@@ -31,26 +25,32 @@ pub mod outbox;
 pub mod protected;
 #[allow(dead_code, clippy::all)]
 pub mod receive;
-#[allow(dead_code, clippy::all)]
 pub mod rekey;
 #[allow(dead_code, clippy::all)]
 pub mod schema_secret_tl;
-#[allow(dead_code, clippy::all)]
 pub mod sequence;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_html_qurl;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_html_safe;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_json_serialize;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_mime_globs;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_model_format;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_qt_icc;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_qt_jpeg;
+#[cfg(feature = "desktop-export")]
 #[allow(dead_code, clippy::all)]
 pub mod tdexport_qt_scale;
 #[allow(dead_code, clippy::all)]

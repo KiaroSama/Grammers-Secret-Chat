@@ -43,18 +43,27 @@ impl<T: SecretTransport, S: SecretChatStore> BoundedSecretChatManager<T, S> {
         let mut store = self.custody.lock().await;
         let id = i64::from(record.chat_id);
         let owner = self.persistent.caller_auth_identity();
-        match store.load_record(id, owner) {
-            Ok(_) => (),
-            Err(SecretChatError::UnknownChat { .. }) => store.save_record(&CustodyRecord::new(
-                id,
-                owner,
-                CustodyMode::Bounded,
-                CustodyBackend::EncryptedFile,
-                self.limits,
-            ))?,
+        let custody = match store.load_record(id, owner) {
+            Ok(_) => None,
+            Err(SecretChatError::UnknownChat { .. }) => {
+                let custody = CustodyRecord::new(
+                    id,
+                    owner,
+                    CustodyMode::Bounded,
+                    CustodyBackend::EncryptedFile,
+                    self.limits,
+                );
+                custody.validate()?;
+                Some(custody)
+            }
             Err(err) => return Err(err),
+        };
+        // A failed checkpoint must not create custody for an unregistered chat.
+        self.persistent.register_and_persist(record).await?;
+        if let Some(custody) = custody {
+            store.save_record(&custody)?;
         }
-        self.persistent.register_and_persist(record).await
+        Ok(())
     }
 
     pub async fn custody_status(&self, id: i32) -> Result<CustodyRecord> {
@@ -307,7 +316,7 @@ impl<T: SecretTransport, S: SecretChatStore> StrongSecretChatManager<T, S> {
         let id = update
             .associated_chat_id
             .and_then(|id| i32::try_from(id).ok())
-            .filter(|id| *id > 0);
+            .filter(|id| *id != 0);
         let Some(id) = id.filter(|id| update.stream_id == Self::stream_id(*id)) else {
             return Err(SecretChatError::IngressRefused {
                 reason: "ingress must identify its own chat stream".into(),
@@ -401,7 +410,7 @@ impl<T: SecretTransport, S: SecretChatStore> StrongSecretChatManager<T, S> {
             let Some(id) = stream
                 .strip_prefix("secret-chat/")
                 .and_then(|raw| raw.parse::<i32>().ok())
-                .filter(|id| *id > 0)
+                .filter(|id| *id != 0)
             else {
                 continue;
             };

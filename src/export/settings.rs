@@ -82,6 +82,9 @@ pub struct Settings {
     pub types: u32,
     pub full_chats: u32,
     pub media: MediaSettings,
+    /// Resource ceilings for HTML image decoding and thumbnails.
+    #[serde(default, skip_serializing_if = "is_default_image_budget")]
+    pub image_budget: super::DecodedImageBudget,
     pub single_peer: Option<i64>,
     pub single_peer_input: Option<serde_json::Value>,
     pub single_peer_from: i64,
@@ -93,6 +96,9 @@ pub struct Settings {
     /// None uses the machine's local zone. An explicit IANA zone makes exported dates reproducible.
     pub time_zone: Option<String>,
 }
+fn is_default_image_budget(budget: &super::DecodedImageBudget) -> bool {
+    *budget == super::DecodedImageBudget::default()
+}
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -102,6 +108,7 @@ impl Default for Settings {
             types: 0x001 | 0x002 | 0x004 | 0x800 | 0x1000 | 0x020 | 0x080,
             full_chats: 0x020 | 0x040,
             media: MediaSettings::default(),
+            image_budget: super::DecodedImageBudget::default(),
             single_peer: None,
             single_peer_input: None,
             single_peer_from: 0,

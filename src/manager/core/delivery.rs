@@ -253,6 +253,7 @@ impl<T: SecretTransport> CoreSecretChatManager<T> {
     }
 
     pub async fn drain_events(&self) -> Vec<SecretEvent> {
+        // The list holds notification copies, not protocol or checkpoint state.
         std::mem::take(
             &mut *self
                 .events
@@ -289,6 +290,7 @@ impl<T: SecretTransport> CoreSecretChatManager<T> {
         if matches!(self.event_retention, EventRetention::Discard) {
             return;
         }
+        // Keeping queued notifications after a panic cannot change protocol state.
         self.events
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

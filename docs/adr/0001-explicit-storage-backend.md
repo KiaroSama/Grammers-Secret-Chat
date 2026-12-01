@@ -18,7 +18,7 @@ never protected.
 and both queues change together: the manager's `_atomic` step runs one transaction and rolls
 the in-memory chat back with it. Transactions are synchronous and never span a network await.
 `MemoryStorage` and `FileStorage` ship; anything else implements the contract in
-[architecture.md](../architecture.md#3-the-storage-contract).
+[architecture.md](../architecture.md#security-and-durability-invariants).
 
 ## Consequences
 
@@ -27,3 +27,7 @@ the in-memory chat back with it. Transactions are synchronous and never span a n
   losslessly; compensating writes after a failure do not meet the contract.
 - `FileStorage` rewrites the whole store per commit: simple and crash-safe, with a cost that
   grows with the store (measured in `docs/design/storage-scaling.md`).
+
+## Rust implementation note
+
+The accepted decision maps to [the `Storage` contract](../../src/storage.rs) and [the separate encrypted backend](../../src/storage_backend/mod.rs). `storage::FileStorage` writes plaintext JSON; the backend module's `FileStorage` and `ProtectedFileStorage` encrypt their records.

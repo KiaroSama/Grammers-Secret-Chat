@@ -150,7 +150,9 @@ impl<S: Storage> CustodyStorage<S> {
         Ok(())
     }
     pub fn check_custody(&mut self) -> Result<Vec<i32>> {
-        let timestamp = now()?;
+        self.check_custody_at(now()?)
+    }
+    pub(crate) fn check_custody_at(&mut self, timestamp: u64) -> Result<Vec<i32>> {
         let mut paused = Vec::new();
         for id in self.state.chats.keys().copied().collect::<Vec<_>>() {
             let control = self.controls.get(&id).ok_or(Error::InvalidState)?;

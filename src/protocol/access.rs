@@ -78,11 +78,10 @@ impl<S: Storage> Protocol<S> {
         id: i32,
         raw_seq: i32,
     ) -> Result<(ServiceEvent, Effects)> {
-        self.transaction(|state| {
-            let chat = state
-                .chats
-                .get_mut(&id)
-                .ok_or(Error::UnknownChat { chat_id: id })?;
+        if self.is_running() && !self.state.chats.contains_key(&id) {
+            return Err(Error::UnknownChat { chat_id: id });
+        }
+        self.transaction_for_chat(id, |chat| {
             let row = chat
                 .service_deliveries
                 .get(&raw_seq)
@@ -127,12 +126,11 @@ impl<S: Storage> Protocol<S> {
             .collect())
     }
     pub fn acknowledge_service_delivery(&mut self, id: i32, raw_seq: i32) -> Result<()> {
-        self.transaction(|state| {
-            state
-                .chats
-                .get_mut(&id)
-                .ok_or(Error::UnknownChat { chat_id: id })?
-                .service_deliveries
+        if self.is_running() && !self.state.chats.contains_key(&id) {
+            return Err(Error::UnknownChat { chat_id: id });
+        }
+        self.transaction_for_chat(id, |chat| {
+            chat.service_deliveries
                 .remove(&raw_seq)
                 .ok_or(Error::Sequence)?;
             Ok(())
@@ -178,6 +176,12 @@ impl<S: Storage> Protocol<S> {
     /// A detached protected record. It contains keys and must not be logged.
     pub fn chat_record(&self, id: i32) -> Result<Chat> {
         self.state.chats.get(&id).cloned().ok_or(Error::ChatState)
+    }
+    pub(crate) fn chat_is_terminal(&self, id: i32) -> bool {
+        self.state
+            .chats
+            .get(&id)
+            .is_none_or(|chat| chat.state == ChatState::Closed)
     }
     pub fn chat_records(&self) -> Vec<Chat> {
         self.state.chats.values().cloned().collect()
@@ -234,7 +238,7 @@ impl<S: Storage> Protocol<S> {
         )
     }
     pub fn mutate_chat<T>(&mut self, id: i32, f: impl FnOnce(&mut Chat) -> Result<T>) -> Result<T> {
-        self.transaction(|state| f(state.chats.get_mut(&id).ok_or(Error::ChatState)?))
+        self.transaction_for_chat(id, f)
     }
     pub fn forget_chat(&mut self, id: i32) -> Result<()> {
         self.transaction(|state| {
@@ -260,18 +264,10 @@ impl<S: Storage> Protocol<S> {
         if service && file.is_some() {
             return Err(Error::Media);
         }
-        self.transaction(|state| {
-            prepare(
-                state.chats.get_mut(&id).ok_or(Error::ChatState)?,
-                message,
-                service,
-                file,
-            )
-        })
+        self.transaction_for_chat(id, |chat| prepare(chat, message, service, file))
     }
     pub fn establish_existing(&mut self, id: i32, key: SharedKey, now: u64) -> Result<SendEffect> {
-        self.ingress_transaction(id, crate::ingress::application::Kind::Encryption, |state| {
-            let chat = state.chats.get_mut(&id).ok_or(Error::ChatState)?;
+        self.ingress_chat_transaction(id, crate::ingress::application::Kind::Encryption, |chat| {
             if !matches!(chat.state, ChatState::Requested | ChatState::Waiting)
                 || chat.key.is_some()
             {

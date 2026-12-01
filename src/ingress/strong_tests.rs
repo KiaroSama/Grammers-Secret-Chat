@@ -233,7 +233,6 @@ async fn expired_spool_refuses_ack_without_rewriting_custody() {
     crate::custody::bounded::review::verify_refusal_ownership();
     review::expired_receipts_reopen_and_drain().await;
     let (dir, ingress, pool) = super::test_fixture::fixture(32).await;
-    ingress.core.lock().unwrap().limits.age_seconds = 0.2;
     let (tx, mut receiver) = super::test_fixture::receiver(&ingress, &pool).await;
     super::test_fixture::capture(
         &mut receiver,
@@ -242,8 +241,18 @@ async fn expired_spool_refuses_ack_without_rewriting_custody() {
     )
     .await;
     let path = dir.path().join("state/custody.bin");
+    {
+        let mut core = ingress.core.lock().unwrap();
+        core.limits.age_seconds = 0.2;
+        let mut serialized = serde_json::to_value(&core.ledger).unwrap();
+        for row in serialized["batches"].as_array_mut().unwrap() {
+            row["created_ms"] = (super::ledger::now().unwrap() - 1000).into();
+        }
+        let ledger = serde_json::from_value(serialized).unwrap();
+        let state = core.state.clone();
+        core.persist(state, ledger).unwrap();
+    }
     let before = std::fs::read(&path).unwrap();
-    tokio::time::sleep(Duration::from_millis(250)).await;
     assert!(
         ingress
             .guard_request(

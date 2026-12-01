@@ -27,3 +27,7 @@ with `send_file`.
   the forwarded copy if they obtain the server-side file. This is stated in the docstring and
   the README, and a `MediaReference` is key material for exactly that one file.
 - A source larger than 2000 MB still needs the peer at layer 143, as for `send_file`.
+
+## Rust implementation note
+
+The [manager media path](../../src/manager/media.rs) and [media module](../../src/media/mod.rs) forward by server handle and file key. The historical size limit above describes the earlier implementation; current limits live in the Rust modules.

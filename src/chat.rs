@@ -7,6 +7,8 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use subtle::ConstantTimeEq;
+use zeroize::Zeroize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -18,7 +20,7 @@ pub enum ChatState {
     Suspended,
     Closed,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DhRecord {
     pub g: u32,
@@ -48,6 +50,14 @@ pub struct Outgoing {
     #[serde(default)]
     pub obligation_generation: u64,
 }
+
+impl Drop for Outgoing {
+    fn drop(&mut self) {
+        self.body.zeroize();
+        self.frame.zeroize();
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Envelope {
@@ -55,6 +65,13 @@ pub struct Envelope {
     pub file: Option<Vec<u8>>,
     pub date: i32,
 }
+
+impl Drop for Envelope {
+    fn drop(&mut self) {
+        self.body.zeroize();
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServiceDelivery {
@@ -140,6 +157,117 @@ pub struct ChatSnapshot {
     pub paused: bool,
 }
 impl Chat {
+    pub(crate) fn same_contents(&self, other: &Self) -> bool {
+        fn same_secret(left: Option<&[u8; 256]>, right: Option<&[u8; 256]>) -> bool {
+            match (left, right) {
+                (Some(left), Some(right)) => bool::from(left.ct_eq(right)),
+                (None, None) => true,
+                _ => false,
+            }
+        }
+        fn same_map<T>(
+            left: &BTreeMap<i32, T>,
+            right: &BTreeMap<i32, T>,
+            equal: impl Fn(&T, &T) -> bool,
+        ) -> bool {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|((id, item), (other_id, other))| id == other_id && equal(item, other))
+        }
+        fn same_file(left: &Option<Vec<u8>>, right: &Option<Vec<u8>>) -> bool {
+            match (left, right) {
+                (Some(left), Some(right)) => bool::from(left.ct_eq(right)),
+                (None, None) => true,
+                _ => false,
+            }
+        }
+        fn same_envelope(left: &Envelope, right: &Envelope) -> bool {
+            left.date == right.date
+                && bool::from(left.body.ct_eq(&right.body))
+                && same_file(&left.file, &right.file)
+        }
+        let exchange_matches = match (&self.exchange, &other.exchange) {
+            (
+                Some(Exchange::Requested {
+                    id: a,
+                    secret: left,
+                }),
+                Some(Exchange::Requested {
+                    id: b,
+                    secret: right,
+                }),
+            ) => a == b && same_secret(Some(left.expose()), Some(right.expose())),
+            (
+                Some(Exchange::Accepted { id: a, key: left }),
+                Some(Exchange::Accepted { id: b, key: right }),
+            ) => a == b && same_secret(Some(left.expose()), Some(right.expose())),
+            (None, None) => true,
+            _ => false,
+        };
+        exchange_matches
+            && same_secret(
+                self.key.as_ref().map(SharedKey::expose),
+                other.key.as_ref().map(SharedKey::expose),
+            )
+            && same_secret(
+                self.previous_key.as_ref().map(SharedKey::expose),
+                other.previous_key.as_ref().map(SharedKey::expose),
+            )
+            && same_secret(
+                self.handshake_secret.as_ref().map(SecretExponent::expose),
+                other.handshake_secret.as_ref().map(SecretExponent::expose),
+            )
+            && self.created_at == other.created_at
+            && self.admin_id == other.admin_id
+            && self.participant_id == other.participant_id
+            && self.closed_reason == other.closed_reason
+            && self.id == other.id
+            && self.access_hash == other.access_hash
+            && self.peer_user_id == other.peer_user_id
+            && self.is_outbound == other.is_outbound
+            && self.state == other.state
+            && self.dh == other.dh
+            && self.peer_public == other.peer_public
+            && self.initial_key_hash == other.initial_key_hash
+            && self.in_seq_no == other.in_seq_no
+            && self.out_seq_no == other.out_seq_no
+            && self.peer_in_seq_no == other.peer_in_seq_no
+            && self.capability_layer == other.capability_layer
+            && self.wrapper_layer == other.wrapper_layer
+            && self.ttl == other.ttl
+            && self.gap_end == other.gap_end
+            && self.resend_due == other.resend_due
+            && self.new_key_confirmed == other.new_key_confirmed
+            && self.incoming_key_cutover == other.incoming_key_cutover
+            && self.accepted_exchange == other.accepted_exchange
+            && self.rekeyed_at == other.rekeyed_at
+            && self.messages_since_rekey == other.messages_since_rekey
+            && same_map(&self.gaps, &other.gaps, same_envelope)
+            && self.gap_key_fingerprints == other.gap_key_fingerprints
+            && same_map(&self.outbox, &other.outbox, |left, right| {
+                left.seq_no == right.seq_no
+                    && left.random_id == right.random_id
+                    && left.failures == right.failures
+                    && left.service == right.service
+                    && left.pending == right.pending
+                    && left.obligation_generation == right.obligation_generation
+                    && bool::from(left.frame.ct_eq(&right.frame))
+                    && bool::from(left.body.ct_eq(&right.body))
+                    && same_file(&left.file, &right.file)
+            })
+            && same_map(&self.deliveries, &other.deliveries, same_envelope)
+            && same_map(
+                &self.service_deliveries,
+                &other.service_deliveries,
+                |left, right| {
+                    left.applied == right.applied && same_envelope(&left.envelope, &right.envelope)
+                },
+            )
+            && self.paused == other.paused
+    }
+
     pub fn new(
         id: i32,
         access_hash: i64,

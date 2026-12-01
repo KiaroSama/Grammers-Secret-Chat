@@ -1,4 +1,22 @@
 //! Telegram Desktop-compatible offline export. All text I/O is UTF-8.
+//!
+//! Write saved records to a separate private directory. The exported files are plaintext.
+//!
+//! ```no_run
+//! use kiaro_secret_chat::export::{Format, Result, Settings, User, export_saved_records};
+//! use serde_json::Value;
+//! use std::path::Path;
+//!
+//! fn export(
+//!     records: &[Value], output: &Path, owner: &User, peer: &User,
+//!     archive_source: &Path,
+//! ) -> Result<()> {
+//!     let settings = Settings { format: Format::Both, ..Settings::default() };
+//!     export_saved_records(records, output, owner, peer, &settings, Some(archive_source))?;
+//!     Ok(())
+//! }
+//! ```
+
 #![forbid(unsafe_code)]
 pub use qt_jpeg::DecodedImageBudget;
 mod compat;

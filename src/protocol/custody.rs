@@ -27,7 +27,10 @@ impl<S: Storage> Protocol<CustodyStorage<S>> {
             .collect()
     }
     pub fn check_custody(&mut self) -> Result<Vec<i32>> {
-        let result = self.storage.check_custody();
+        self.check_custody_at(crate::custody::now()?)
+    }
+    pub(crate) fn check_custody_at(&mut self, now_ms: u64) -> Result<Vec<i32>> {
+        let result = self.storage.check_custody_at(now_ms);
         if let Some(view) = self.storage.committed_view() {
             self.state = view;
         }

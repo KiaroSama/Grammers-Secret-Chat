@@ -38,6 +38,20 @@ fn complete_identical_matrix_is_accepted() {
     changed.remove("legacy-b");
     changed.insert("different-legacy-id".into(), "native-b".into());
     assert!(migration::check_partitions(&all, &[one, changed]).is_err());
+    let historical = serde_json::from_str(include_str!("../migration/rust-cases.json")).unwrap();
+    let value: serde_json::Value =
+        serde_json::from_str(include_str!("../migration/current-rust-cases.json")).unwrap();
+    let mut current: std::collections::BTreeSet<String> =
+        serde_json::from_value(value["expected"].clone()).unwrap();
+    assert!(migration::check_current_cases(&historical, &current).is_ok());
+    let replacement = "unittests src/lib.rs::manager::lifecycle::bounded_age_tests::custody_age_pause_preserves_original_obligation";
+    assert!(current.remove(replacement));
+    assert!(migration::check_current_cases(&historical, &current).is_err());
+    current.insert(replacement.into());
+    current.insert(
+        "tests/rust_manager_bounded.rs::custody_age_pause_preserves_original_obligation".into(),
+    );
+    assert!(migration::check_current_cases(&historical, &current).is_err());
     support::coverage::valid();
     let config = scanner::config::configuration();
     for (revision, path) in [

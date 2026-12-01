@@ -235,36 +235,61 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
             }
             if selected.1 {
                 let generation = self.generation()?;
-                let row = services
-                    .into_iter()
-                    .find(|(number, _)| *number == seq)
-                    .ok_or(Error::Sequence)?
-                    .1;
-                let action = match framing::unwrap(&row.envelope.body)?.message {
-                    crate::enums::DecryptedMessage::Service(service) => service.action,
-                    crate::enums::DecryptedMessage::ServiceLegacyaa48327d(service) => {
-                        service.action
-                    }
-                    _ => return Err(Error::Sequence),
-                };
                 let (event, effects) = match self.protocol(|p| p.apply_service_delivery(id, seq)) {
                     Ok(applied) => applied,
                     Err(error) => {
-                        let reason = match (&action, &error) {
+                        use crate::enums::DecryptedMessageAction as Action;
+                        let action = services
+                            .into_iter()
+                            .find(|(number, _)| *number == seq)
+                            .and_then(|(_, row)| framing::unwrap(&row.envelope.body).ok())
+                            .and_then(|wrapper| match wrapper.message {
+                                crate::enums::DecryptedMessage::Service(service) => {
+                                    Some(service.action)
+                                }
+                                crate::enums::DecryptedMessage::ServiceLegacyaa48327d(service) => {
+                                    Some(service.action)
+                                }
+                                _ => None,
+                            });
+                        let reason = match (action, &error) {
+                            (Some(Action::RequestKey(_)), Error::PeerValue) => {
+                                Some("rekey request failed its public-value check")
+                            }
+                            (Some(Action::CommitKey(_)), Error::Fingerprint) => {
+                                Some("rekey commitment failed its fingerprint check")
+                            }
                             (
-                                crate::enums::DecryptedMessageAction::RequestKey(_),
-                                Error::PeerValue,
-                            ) => Some("rekey request failed its public-value check"),
-                            (
-                                crate::enums::DecryptedMessageAction::CommitKey(_),
-                                Error::Fingerprint,
-                            ) => Some("rekey commitment failed its fingerprint check"),
-                            (
-                                crate::enums::DecryptedMessageAction::RequestKey(_)
-                                | crate::enums::DecryptedMessageAction::AcceptKey(_)
-                                | crate::enums::DecryptedMessageAction::CommitKey(_),
+                                Some(
+                                    Action::RequestKey(_)
+                                    | Action::AcceptKey(_)
+                                    | Action::CommitKey(_),
+                                ),
                                 Error::DhParameters,
                             ) => Some("stored chat lacks its DH parameters and cannot rekey"),
+                            (Some(Action::NotifyLayer(_)), Error::WrapperRejected) => {
+                                Some("peer announced an invalid secret-chat layer")
+                            }
+                            (Some(Action::SetMessageTtl(_)), Error::Sequence) => {
+                                Some("peer announced a negative message TTL")
+                            }
+                            (
+                                Some(Action::FlushHistory | Action::DeleteMessages(_)),
+                                Error::ResendUnavailable,
+                            ) => Some("peer history deletion cannot rewrite legacy retained sends"),
+                            (
+                                _,
+                                Error::WrapperRejected
+                                | Error::Sequence
+                                | Error::ResendUnavailable
+                                | Error::PeerValue
+                                | Error::Fingerprint
+                                | Error::DhParameters
+                                | Error::DhFailure(_)
+                                | Error::FrameRejected
+                                | Error::InnerMessageRejected
+                                | Error::KeyLength,
+                            ) => Some("received service action violated protocol invariants"),
                             _ => None,
                         };
                         if let Some(reason) = reason {
@@ -336,7 +361,7 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
                     .map_err(|_| Error::Storage)?
                     .remove(&(id, seq, true));
             } else {
-                let Some(envelope) = self.protocol(|p| p.delivery(id, seq))? else {
+                let Some(mut envelope) = self.protocol(|p| p.delivery(id, seq))? else {
                     continue;
                 };
                 let wrapper = match framing::unwrap(&envelope.body) {
@@ -361,7 +386,7 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
                     self.runtime_refuse(Some(id), crate::storage::RuntimeRefusal::Callback, false);
                     return Err(Error::Paused);
                 }
-                if let Some(event) = events::message_event(id, wrapper, envelope.file)? {
+                if let Some(event) = events::message_event(id, wrapper, envelope.file.take())? {
                     self.inner
                         .delivered
                         .lock()

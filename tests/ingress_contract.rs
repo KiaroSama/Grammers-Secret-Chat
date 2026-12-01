@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use kiaro_secret_chat::errors::SecretChatError;
@@ -152,16 +151,15 @@ async fn stalled_and_cancelled_ingress_requests_do_not_advance_or_lose_prior_com
     }
 
     // Spawn a stalled request for record 2 and cancel it before adoption completes.
-    let entered = Arc::new(AtomicBool::new(false));
-    let entered_clone = Arc::clone(&entered);
+    let (entered, waiting) = tokio::sync::oneshot::channel();
     let ctrl_clone = Arc::clone(&controller);
     let task = tokio::spawn(async move {
         let mut guard = ctrl_clone.lock().await;
         guard
             .capture_with_barrier(
                 sample_update("account-main", 2, 9, b"stalled-2"),
-                || async {
-                    entered_clone.store(true, Ordering::SeqCst);
+                || async move {
+                    entered.send(()).expect("barrier consumer dropped");
                     std::future::pending::<Result<(), SecretChatError>>().await
                 },
             )
@@ -169,13 +167,10 @@ async fn stalled_and_cancelled_ingress_requests_do_not_advance_or_lose_prior_com
     });
 
     // Wait until the stalled barrier is entered, then cancel it.
-    tokio::time::timeout(Duration::from_secs(1), async {
-        while !entered.load(Ordering::SeqCst) {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("barrier never entered");
+    tokio::time::timeout(Duration::from_secs(5), waiting)
+        .await
+        .expect("barrier never entered")
+        .expect("barrier closed early");
     task.abort();
     let _ = task.await;
 

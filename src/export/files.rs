@@ -13,10 +13,7 @@ pub fn file_name_from_user_string(name: &str) -> String {
     let mut result = name
         .chars()
         .map(|c| {
-            if c < ' '
-                || "\u{200e}\u{200f}\u{202a}\u{202b}\u{202d}\u{202e}\u{2066}\u{2067}/\\<>:\"|?*"
-                    .contains(c)
-            {
+            if c < ' ' || crate::media::is_bidi_or_del(c) || "/\\<>:\"|?*".contains(c) {
                 '_'
             } else {
                 c

@@ -244,12 +244,11 @@ pub(crate) fn choose_color_convert_func(
             )),
             ColorTransform::Unknown => Err(Error::Format("Unknown colour transform".to_string())),
         },
-        _ => panic!(),
+        _ => Err(Error::Format("unsupported JPEG component count".into())),
     }
 }
 
 fn color_convert_line_rgb(data: &[Vec<u8>], output: &mut [u8]) {
-    assert!(data.len() == 3, "wrong number of components for rgb");
     let Ok([r, g, b]): std::result::Result<&[Vec<u8>; 3], _> = data.try_into() else {
         return;
     };
@@ -268,7 +267,6 @@ fn color_convert_line_rgb(data: &[Vec<u8>], output: &mut [u8]) {
 }
 
 fn color_convert_line_ycbcr(data: &[Vec<u8>], output: &mut [u8]) {
-    assert!(data.len() == 3, "wrong number of components for ycbcr");
     let Ok([y, cb, cr]): std::result::Result<&[Vec<u8>; 3], _> = data.try_into() else {
         return;
     };
@@ -289,7 +287,6 @@ fn color_convert_line_ycbcr(data: &[Vec<u8>], output: &mut [u8]) {
 }
 
 fn color_convert_line_ycck(data: &[Vec<u8>], output: &mut [u8]) {
-    assert!(data.len() == 4, "wrong number of components for ycck");
     let Ok([c, m, y, k]): std::result::Result<&[Vec<u8>; 4], _> = data.try_into() else {
         return;
     };
@@ -312,7 +309,6 @@ fn color_convert_line_ycck(data: &[Vec<u8>], output: &mut [u8]) {
 }
 
 fn color_convert_line_cmyk(data: &[Vec<u8>], output: &mut [u8]) {
-    assert!(data.len() == 4, "wrong number of components for cmyk");
     let Ok([c, m, y, k]): std::result::Result<&[Vec<u8>; 4], _> = data.try_into() else {
         return;
     };

@@ -5,9 +5,9 @@ use std::{env, fmt::Display, fs, path::Path, process::Command};
 
 use kiaro_secret_chat::{
     autosave::{SavedMediaRecord, SavedSecretMessage},
+    export::qt_jpeg::desktop_thumb,
     export_archive::{ExportFormat, ExportMediaFilter, ExportOptions, export_saved_chat},
     media::SecretMediaKind,
-    ported::tdexport_qt_jpeg::desktop_thumb,
 };
 use mozjpeg::{ColorSpace, Compress, Decompress};
 use tempfile::tempdir;
@@ -22,7 +22,19 @@ const CHILD_ROOT: &str = "KIARO_THUMBNAIL_RESOURCE_ROOT";
 
 fn log(level: &str, message: impl Display) {
     assert!(matches!(level, "INFO" | "WARNING" | "ERROR" | "DEBUG"));
-    eprintln!("{} [{level}] {message}", chrono::Utc::now().to_rfc3339());
+    let now = jiff::Timestamp::now();
+    let nanos = now.subsec_nanosecond();
+    let precision = if nanos == 0 {
+        0
+    } else if nanos % 1_000_000 == 0 {
+        3
+    } else if nanos % 1_000 == 0 {
+        6
+    } else {
+        9
+    };
+    let utc = now.display_with_offset(jiff::tz::Offset::UTC);
+    eprintln!("{utc:.precision$} [{level}] {message}");
 }
 
 fn solid_jpeg() -> Vec<u8> {
@@ -137,9 +149,9 @@ fn run_bounded(test_name: &str, case: &str) {
         let jpeg = solid_jpeg();
         match case {
             "direct" => {
-                let thumbnail = desktop_thumb(jpeg, THUMB_WIDTH as i64, THUMB_HEIGHT as i64, None)
-                    .unwrap()
-                    .expect("a valid 24 MP photo must retain thumbnail support");
+                let thumbnail =
+                    desktop_thumb(&jpeg, (THUMB_WIDTH as u32, THUMB_HEIGHT as u32), None)
+                        .expect("a valid 24 MP photo must retain thumbnail support");
                 assert_thumbnail(&thumbnail);
             }
             "archive" => exercise_archive(Path::new(&env::var_os(CHILD_ROOT).unwrap()), &jpeg),

@@ -129,6 +129,72 @@ fn dh_prime() -> Vec<u8> {
     .unwrap()
 }
 
+#[test]
+fn late_previous_key_frame_does_not_increment_messages_since_rekey() {
+    use kiaro_secret_chat::{
+        Serializable,
+        chat::{Chat, ChatState, Exchange},
+        crypto::{Direction, SharedKey, encrypt_frame},
+        enums::DecryptedMessageAction,
+        framing,
+        protocol::Protocol,
+        storage::MemoryStorage,
+        types::DecryptedMessageService,
+    };
+
+    let old = SharedKey::from_slice(&[7; 256]).unwrap();
+    let new = SharedKey::from_slice(&[8; 256]).unwrap();
+    let mut protocol = Protocol::open(MemoryStorage::default(), "11".repeat(32)).unwrap();
+    protocol.start().unwrap();
+    let mut chat = Chat::new(CHAT_ID, 101, 202, true, ChatState::Ready);
+    chat.adopt_key(old.clone()).unwrap();
+    chat.exchange = Some(Exchange::Accepted {
+        id: 14,
+        key: new.clone(),
+    });
+    protocol.insert_chat(chat).unwrap();
+
+    let frame = |key: &SharedKey, seq: i32| {
+        let body = framing::wrap(
+            DecryptedMessageService {
+                random_id: i64::from(seq) + 10,
+                action: DecryptedMessageAction::Noop,
+            }
+            .into(),
+            46,
+            1,
+            seq * 2,
+        )
+        .unwrap()
+        .to_bytes();
+        encrypt_frame(key, &body, Direction::Responder).unwrap()
+    };
+    protocol.receive(CHAT_ID, &frame(&new, 1), None, 0).unwrap();
+    let after_adoption = protocol.chat_record(CHAT_ID).unwrap();
+    assert_eq!(
+        after_adoption.key.as_ref().unwrap().fingerprint(),
+        new.fingerprint()
+    );
+    assert!(after_adoption.previous_key.is_some());
+    // One incoming frame and the outgoing Noop use the adopted key.
+    assert_eq!(after_adoption.messages_since_rekey, 2);
+
+    protocol.receive(CHAT_ID, &frame(&old, 0), None, 0).unwrap();
+    let after_old = protocol.chat_record(CHAT_ID).unwrap();
+    assert_eq!(after_old.in_seq_no, 2);
+    assert!(after_old.previous_key.is_none());
+    assert_eq!(
+        after_old.messages_since_rekey,
+        after_adoption.messages_since_rekey
+    );
+
+    protocol.receive(CHAT_ID, &frame(&new, 2), None, 0).unwrap();
+    assert_eq!(
+        protocol.chat_record(CHAT_ID).unwrap().messages_since_rekey,
+        3
+    );
+}
+
 #[tokio::test]
 async fn persistent_rekey_reopens_each_exchange_boundary_and_a_valid_message_gap() {
     let directory = tempdir().unwrap();

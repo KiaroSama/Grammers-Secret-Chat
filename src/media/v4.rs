@@ -2,13 +2,14 @@
 
 use std::{
     fs::{self, OpenOptions},
-    io::{self, Cursor, Read, Write},
+    io::{self, Cursor, Read, Seek, Write},
     path::{Path, PathBuf},
     str::FromStr,
 };
 
 use grammers_crypto::aes::{ige_decrypt, ige_encrypt};
 use grammers_tl_types as tl;
+use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
@@ -100,15 +101,14 @@ impl std::fmt::Debug for EncryptedMediaKey {
 
 impl EncryptedMediaKey {
     fn generate() -> Result<Self, SecretChatError> {
-        let mut material = Self {
-            key: [0; 32],
-            iv: [0; 32],
-            fingerprint: 0,
-        };
-        random_fill(&mut material.key)?;
-        random_fill(&mut material.iv)?;
-        material.fingerprint = compute_file_key_fingerprint(&material.key, &material.iv);
-        Ok(material)
+        let key = random_32()?;
+        let iv = random_32()?;
+        let fingerprint = compute_file_key_fingerprint(&key, &iv);
+        Ok(Self {
+            key: *key,
+            iv: *iv,
+            fingerprint,
+        })
     }
 
     fn verify(&self) -> Result<(), SecretChatError> {
@@ -123,67 +123,7 @@ impl EncryptedMediaKey {
 
 /// RFC 1321 MD5. Use only for interoperable legacy fingerprints, not for integrity.
 pub fn md5_digest(input: &[u8]) -> [u8; 16] {
-    const SHIFT: [[u32; 4]; 4] = [
-        [7, 12, 17, 22],
-        [5, 9, 14, 20],
-        [4, 11, 16, 23],
-        [6, 10, 15, 21],
-    ];
-    const K: [u32; 64] = [
-        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
-        0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193,
-        0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d,
-        0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
-        0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122,
-        0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
-        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244,
-        0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
-        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
-        0xeb86d391,
-    ];
-    let mut state = Zeroizing::new([0x67452301_u32, 0xefcdab89, 0x98badcfe, 0x10325476]);
-    let mut apply = |block: &[u8; 64]| {
-        let mut words = Zeroizing::new([0_u32; 16]);
-        for (word, bytes) in words.iter_mut().zip(block.as_chunks::<4>().0) {
-            *word = u32::from_le_bytes(*bytes);
-        }
-        let [mut a, mut b, mut c, mut d] = *state;
-        for (i, k) in K.iter().enumerate() {
-            let (f, g) = match i {
-                0..=15 => ((b & c) | (!b & d), i),
-                16..=31 => ((d & b) | (!d & c), (5 * i + 1) % 16),
-                32..=47 => (b ^ c ^ d, (3 * i + 5) % 16),
-                _ => (c ^ (b | !d), (7 * i) % 16),
-            };
-            let next = a.wrapping_add(f).wrapping_add(*k).wrapping_add(words[g]);
-            [a, b, c, d] = [
-                d,
-                b.wrapping_add(next.rotate_left(SHIFT[i / 16][i % 4])),
-                b,
-                c,
-            ];
-        }
-        for (word, value) in state.iter_mut().zip([a, b, c, d]) {
-            *word = word.wrapping_add(value);
-        }
-    };
-    let (blocks, tail) = input.as_chunks::<64>();
-    for block in blocks {
-        apply(block);
-    }
-    let mut last = Zeroizing::new([0_u8; 128]);
-    last[..tail.len()].copy_from_slice(tail);
-    last[tail.len()] = 0x80;
-    let end = if tail.len() < 56 { 64 } else { 128 };
-    last[end - 8..end].copy_from_slice(&(input.len() as u64).wrapping_mul(8).to_le_bytes());
-    for block in last[..end].as_chunks::<64>().0 {
-        apply(block);
-    }
-    let mut out = [0; 16];
-    for (target, word) in out.as_chunks_mut::<4>().0.iter_mut().zip(state.iter()) {
-        *target = word.to_le_bytes();
-    }
-    out
+    Md5::digest(input).into()
 }
 
 /// Telegram's secret-file fingerprint is the XOR of the first two little-endian
@@ -475,7 +415,9 @@ pub(crate) fn safe_filename(name: &str) -> bool {
     if name.is_empty()
         || name.ends_with([' ', '.'])
         || name.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
+            ch.is_control()
+                || is_bidi_or_del(ch)
+                || matches!(ch, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
         })
     {
         return false;
@@ -499,10 +441,28 @@ pub(crate) fn safe_filename(name: &str) -> bool {
     })
 }
 
+pub(crate) fn is_bidi_or_del(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{007f}' | '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 pub(crate) fn write_media_atomic(
     dest_dir: &Path,
     name: &str,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    publish_media_with(dest_dir, name, write, |source, dest| {
+        fs::hard_link(source, dest)
+    })
+}
+
+fn publish_media_with(
+    dest_dir: &Path,
+    name: &str,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+    link: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<PathBuf> {
     let mut random = [0; 16];
     getrandom::fill(&mut random).map_err(|_| io::Error::from(io::ErrorKind::Other))?;
@@ -514,9 +474,9 @@ pub(crate) fn write_media_atomic(
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = options.open(&temporary)?;
+    let mut staged_options = options.clone();
+    let mut file = staged_options.read(true).open(&temporary)?;
     let staged = write(&mut file).and_then(|()| file.sync_all());
-    drop(file);
     let result = staged.and_then(|()| {
         let path = Path::new(name);
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
@@ -527,9 +487,29 @@ pub(crate) fn write_media_atomic(
                 (_, Some(ext)) => dest_dir.join(format!("{stem} ({suffix}).{ext}")),
                 _ => dest_dir.join(format!("{stem} ({suffix})")),
             };
-            // A portable rename may replace an unrelated file. Publish a complete
-            // sibling inode with an atomic link that fails if the name is occupied.
-            match fs::hard_link(&temporary, &candidate) {
+            // Linking publishes the complete file without replacing an occupied name.
+            let published = match link(&temporary, &candidate) {
+                Err(error) if error.kind() == io::ErrorKind::Unsupported => {
+                    match options.open(&candidate) {
+                        Ok(mut output) => {
+                            // The destination may be visible before the copy completes.
+                            let copied = file
+                                .rewind()
+                                .and_then(|()| io::copy(&mut file, &mut output))
+                                .and_then(|_| output.sync_all());
+                            drop(output);
+                            if let Err(error) = copied {
+                                fs::remove_file(&candidate)?;
+                                return Err(error);
+                            }
+                            Ok(())
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
+                result => result,
+            };
+            match published {
                 Ok(()) => return Ok(candidate),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(error) => return Err(error),
@@ -537,11 +517,41 @@ pub(crate) fn write_media_atomic(
         }
         Err(io::Error::from(io::ErrorKind::AlreadyExists))
     });
+    drop(file);
     let cleanup = fs::remove_file(&temporary);
     let path = result?;
     cleanup?;
     sync_parent(&path)?;
     Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_media_atomic_falls_back_to_create_new_when_hard_link_unsupported() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let occupied = directory.path().join("media.bin");
+        fs::write(&occupied, b"original")?;
+        let path = publish_media_with(
+            directory.path(),
+            "media.bin",
+            |file| file.write_all(b"download"),
+            |_, _| Err(io::ErrorKind::Unsupported.into()),
+        )?;
+        assert_eq!(path, directory.path().join("media (1).bin"));
+        assert_eq!(fs::read(occupied)?, b"original");
+        assert_eq!(fs::read(path)?, b"download");
+        assert_eq!(directory.path().read_dir()?.count(), 2);
+        Ok(())
+    }
+}
+
+fn random_32() -> Result<Zeroizing<[u8; 32]>, SecretChatError> {
+    let mut bytes = Zeroizing::new([0; 32]);
+    random_fill(&mut bytes[..])?;
+    Ok(bytes)
 }
 
 fn random_fill(bytes: &mut [u8]) -> Result<(), SecretChatError> {

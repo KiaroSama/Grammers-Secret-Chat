@@ -7,7 +7,8 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-const UPSTREAM_REVISION: &str = "11e13a989a754f9cf01a798480a2e20ce9e5b1fd";
+mod common;
+use common::{Level, file_log};
 const USAGE: &str = "Usage: prepare-sdk --source OFFICIAL_CHECKOUT --output NEW_DIRECTORY";
 
 #[derive(serde::Deserialize)]
@@ -22,7 +23,11 @@ fn verify(source: &Path) -> Result<(), ()> {
         serde_json::from_str(include_str!("../../vendor/grammers/upstream-hashes.json"))
             .map_err(|_| ())?;
     if manifest.repository != "https://codeberg.org/Lonami/grammers"
-        || manifest.revision != UPSTREAM_REVISION
+        || manifest.revision.len() != 40
+        || !manifest
+            .revision
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
         || manifest.sha256.is_empty()
     {
         return Err(());
@@ -81,13 +86,15 @@ fn run() -> Result<(), (&'static str, u8)> {
             2,
         )
     })?;
-    if output.exists() {
+    file_log(Level::Info, "Verified the pinned upstream source checksums");
+    if std::fs::symlink_metadata(&output).is_ok() {
         return Err(("The output directory must not already exist", 2));
     }
     let parent = output
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent).map_err(|_| ("The SDK output could not be staged", 1))?;
     let stage = tempfile::Builder::new()
         .prefix(".prepared-grammers-")
         .tempdir_in(parent)
@@ -95,15 +102,18 @@ fn run() -> Result<(), (&'static str, u8)> {
     write_bundle(stage.path()).map_err(|_| ("The SDK supplement could not be staged", 1))?;
     std::fs::rename(stage.path(), output)
         .map_err(|_| ("The SDK output could not be committed", 1))?;
+    let _ = stage.keep();
+    file_log(Level::Info, "Committed the SDK supplement");
     println!("Verified official grammers source and prepared the Rust SDK supplement.");
     Ok(())
 }
 fn main() -> ExitCode {
-    match run() {
+    common::with_log("prepare-sdk", || match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err((message, code)) => {
             eprintln!("ERROR: {message}.");
+            file_log(Level::Error, format_args!("{message} exit_code={code}"));
             ExitCode::from(code)
         }
-    }
+    })
 }

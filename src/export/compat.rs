@@ -113,12 +113,8 @@ pub fn convert_icc_to_srgb(
 }
 
 pub fn jpeg_source_metadata(data: &[u8]) -> Result<Value, SecretChatError> {
-    crate::ported::tdexport_qt_jpeg::source_metadata(data.to_vec()).map_err(|err| {
-        SecretChatError::ParameterRejected {
-            chat_id: None,
-            reason: err,
-        }
-    })
+    let ((x, y), icc) = super::qt_jpeg::source_metadata(data);
+    Ok(serde_json::json!({"$tuple": [{"$tuple": [x, y]}, {"$bytes": icc}]}))
 }
 
 fn extract_tagged_bytes(value: &Value) -> Option<Vec<u8>> {

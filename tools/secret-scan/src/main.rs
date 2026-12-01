@@ -46,9 +46,27 @@ fn environment(name: &str) -> Result<PathBuf> {
 pub fn valid_revision(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
+fn is_git_log_invocation<S: AsRef<OsStr>>(arguments: &[S]) -> bool {
+    let mut args = arguments.iter().map(AsRef::as_ref);
+    while let Some(arg) = args.next() {
+        let bytes = arg.as_encoded_bytes();
+        match bytes {
+            b"-C" | b"-c" | b"--git-dir" | b"--work-tree" => {
+                if args.next().is_none() {
+                    return false;
+                }
+            }
+            b"--no-pager" | b"--bare" | b"--paginate" | b"-P" | b"-p" => {}
+            _ if bytes.starts_with(b"--git-dir=") || bytes.starts_with(b"--work-tree=") => {}
+            _ => return bytes == b"log",
+        }
+    }
+    false
+}
+
 fn wrapper() -> Result<i32> {
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let history = arguments.get(2) == Some(&OsStr::new("log").to_owned());
+    let history = is_git_log_invocation(&arguments);
     let real = environment("GITLEAKS_REAL_GIT")?;
     let status = Command::new(real)
         .args(arguments)
@@ -319,6 +337,33 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_log_is_recognized_after_supported_global_arguments() {
+        for invocation in [
+            &["log"][..],
+            &["-C", "repo", "log"],
+            &["--no-pager", "log"],
+            &[
+                "-c",
+                "core.pager=cat",
+                "--git-dir=.git",
+                "--work-tree",
+                ".",
+                "log",
+            ],
+        ] {
+            assert!(is_git_log_invocation(invocation));
+        }
+        for invocation in [
+            &["status"][..],
+            &["-C", "log"],
+            &["--unknown", "log"],
+            &["status", "log"],
+        ] {
+            assert!(!is_git_log_invocation(invocation));
+        }
+    }
 
     #[test]
     fn missing_or_failed_git_observation_never_reports_success() {

@@ -78,6 +78,8 @@ pub trait Transport: Clone + Send + Sync + 'static {
         fingerprint: i64,
     ) -> BoxFuture<'_, std::result::Result<tl::enums::EncryptedChat, RpcFailure>>;
     fn discard(&self, id: i32, delete_history: bool) -> BoxFuture<'_, Result<()>>;
+    /// Release any cached transport identity after a terminal local transition.
+    fn unregister_chat(&self, _id: i32) {}
     fn send<'a>(
         &'a self,
         effect: &'a SendEffect,

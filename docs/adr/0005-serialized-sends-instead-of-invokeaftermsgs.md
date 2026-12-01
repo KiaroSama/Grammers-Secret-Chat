@@ -25,3 +25,7 @@ bytes and `random_id` (`outbox._send`, `outbox.retry_pending`), and again at `st
 - A record that keeps failing stays pending and is retried before each later send; the
   records behind it still go, and a permanent rejection is withdrawn as a §3.8 self-delete
   (`outbox._rejected`), so one dead record cannot wedge a chat.
+
+## Rust implementation note
+
+The [manager's send and retry path](../../src/manager/conversation.rs) retains ciphertext and its `random_id` in a [protocol checkpoint](../../src/protocol/machine.rs) before transport.

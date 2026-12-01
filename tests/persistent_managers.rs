@@ -238,6 +238,39 @@ async fn bounded_pause_survives_a_sweep_and_missed_ingress_blocks_resume() {
 }
 
 #[tokio::test]
+async fn bounded_register_failure_does_not_leave_orphaned_custody_record() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("custody");
+    let store = MemoryStorage::new(ALICE).unwrap();
+    let existing = chat(ChatRole::Initiator);
+    store.save(&existing).unwrap();
+    let persistent =
+        PersistentSecretChatManager::open(Transport::new(ALICE), store, ManagerLimits::default())
+            .await
+            .unwrap();
+    let bounded = BoundedSecretChatManager::new(
+        persistent,
+        CustodyStore::open_durable(&path, KEY).unwrap(),
+        StoreCustodyLimits::default(),
+        Duration::from_secs(60),
+    );
+    let mut invalid = existing.clone();
+    invalid.chat_id = ID + 1;
+    invalid.peer_user_id = 0;
+    assert!(bounded.register_and_persist(invalid).await.is_err());
+    assert!(bounded.register_and_persist(existing).await.is_err());
+
+    drop(bounded);
+    let custody = CustodyStore::open_durable(path, KEY).unwrap();
+    for id in [ID, ID + 1].map(i64::from) {
+        assert_eq!(
+            custody.load_record(id, ALICE).unwrap_err(),
+            SecretChatError::UnknownChat { chat_id: id },
+        );
+    }
+}
+
+#[tokio::test]
 async fn transient_store_contains_only_a_restart_marker() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("markers");

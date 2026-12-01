@@ -5,6 +5,20 @@ mod contract;
 mod manager_support;
 #[path = "support_security/refusals.rs"]
 mod refusals;
+
+#[test]
+fn authorization_binding_rejects_all_zero_auth_key_tag() {
+    use kiaro_secret_chat::{binding::AuthorizationBinding, error::Error};
+
+    assert!(matches!(
+        AuthorizationBinding::v2(1, 2, [0; 32], "test"),
+        Err(Error::Authorization)
+    ));
+    let mut tag = [0; 32];
+    tag[31] = 1;
+    assert!(AuthorizationBinding::v2(1, 2, tag, "test").is_ok());
+}
+
 #[test]
 fn test_no_error_carries_key_material_or_plaintext_parameterrejected() {
     let error = refusals::family("ParameterRejected");

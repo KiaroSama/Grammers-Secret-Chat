@@ -1,5 +1,33 @@
 #[path = "support_primitive/dh.rs"]
 mod dh;
+
+#[test]
+fn dh_constant_time_modexp_matches_vectors_and_left_pads_256_bytes() {
+    use kiaro_secret_chat::dh::{DhConfig, SecretExponent};
+    use num_bigint::BigUint;
+
+    let prime = dh::prime();
+    let config = DhConfig::new(2, &prime.to_bytes_be()).unwrap();
+    let mut peer = [0; 256];
+    peer[7] = 1; // 2^1984, the inclusive lower bound for a peer value.
+    let mut exponent = [0; 256];
+    exponent[255] = 1;
+    let secret = SecretExponent::from_bytes(exponent);
+    assert_eq!(config.public_value(&secret), [2]);
+    assert_eq!(config.shared_key(&peer, &secret).unwrap().expose(), &peer);
+
+    exponent[0] = 128;
+    exponent[255] = 129;
+    let secret = SecretExponent::from_bytes(exponent);
+    let exponent = BigUint::from_bytes_be(&exponent);
+    let reference = |base: BigUint| base.modpow(&exponent, &prime).to_bytes_be();
+    assert_eq!(config.public_value(&secret), reference(BigUint::from(2u32)));
+    let shared = reference(BigUint::from_bytes_be(&peer));
+    let mut padded = [0; 256];
+    padded[256 - shared.len()..].copy_from_slice(&shared);
+    assert_eq!(config.shared_key(&peer, &secret).unwrap().expose(), &padded);
+}
+
 #[test]
 fn dh_47a60ebc3805c4d2() {
     dh::parameters("test_a_real_safe_prime_with_g_2_is_accepted");

@@ -5,14 +5,22 @@ pub use lifecycle::{
     BackpressurePolicy, BoundedLifecycleSubscription, LifecycleEvent, LifecyclePublishError,
 };
 
+#[cfg(feature = "desktop-export")]
+use std::fs;
 use std::{
     collections::BTreeMap,
-    fmt, fs,
+    fmt,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
+#[cfg(feature = "desktop-export")]
+use crate::{
+    export::{escape_html_text, safe_http_href},
+    export_archive::{ExportFormat, ExportOptions, ExportReport, export_saved_chat_with},
+};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "desktop-export")]
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
@@ -21,8 +29,6 @@ use crate::{
     autosave::{AutoSaveStore, SavedSecretMessage},
     custody::{CustodyMode, CustodyRecord, StoreCustodyLimits},
     errors::SecretChatError,
-    export::{escape_html_text, safe_http_href},
-    export_archive::{ExportFormat, ExportOptions, ExportReport, export_saved_chat_with},
     media::{
         EncryptedMediaKey, ForwardMediaReference, MediaAttachmentDescriptor, SecretMediaKind,
         build_forward_media_descriptor, compute_file_key_fingerprint, decrypt_media_payload,
@@ -238,6 +244,7 @@ pub enum RichTextEntity {
     Strikethrough { offset: usize, len: usize },
 }
 
+#[cfg(feature = "desktop-export")]
 #[rustfmt::skip]
 impl RichTextEntity {
     fn range(&self) -> (usize, usize) {
@@ -266,6 +273,7 @@ pub struct RichArchiveRecord {
 }
 
 /// Renders disjoint nonempty spans and refuses unsafe link destinations.
+#[cfg(feature = "desktop-export")]
 #[rustfmt::skip]
 pub fn render_rich_html(
     text: &str, entities: &[RichTextEntity],
@@ -273,6 +281,7 @@ pub fn render_rich_html(
     render_rich(text, entities, None)
 }
 
+#[cfg(feature = "desktop-export")]
 #[rustfmt::skip]
 fn render_rich(
     text: &str, entities: &[RichTextEntity], mut segments: Option<&mut Vec<Value>>,
@@ -352,6 +361,7 @@ fn render_rich(
     Ok(out)
 }
 
+#[cfg(feature = "desktop-export")]
 #[rustfmt::skip]
 fn push_plain(
     out: &mut String, segments: Option<&mut Vec<Value>>, plain: &str,
@@ -365,6 +375,7 @@ fn push_plain(
     Ok(())
 }
 
+#[cfg(feature = "desktop-export")]
 fn render_service(
     event: &ServiceArchiveEvent,
 ) -> Result<(&'static str, String, Value), SecretChatError> {
@@ -388,6 +399,7 @@ fn render_service(
 
 /// Publishes the base archive and rich sidecars together. The export format
 /// selects which `rich_messages` sidecars to write. All output is plaintext.
+#[cfg(feature = "desktop-export")]
 #[rustfmt::skip]
 pub fn export_rich_saved_chat(
     records: &[RichArchiveRecord], options: &ExportOptions,

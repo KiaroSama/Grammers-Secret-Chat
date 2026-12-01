@@ -44,7 +44,12 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<S, T> {
                 .auto_save_folder
                 .clone()
                 .or(self.protocol(|protocol| Ok(protocol.default_auto_save_folder()))?);
-            let (autosave, initial) = if matches!(mode, StoreMode::Protected | StoreMode::Ingress) {
+            let (autosave, initial) = if let Some(archive) = &self.inner.encrypted_autosave {
+                if mode != StoreMode::Durable {
+                    return Err(Error::Paused);
+                }
+                archive.restore_encrypted(saved)?
+            } else if matches!(mode, StoreMode::Protected | StoreMode::Ingress) {
                 (AutoSave::default(), None)
             } else {
                 AutoSave::load(saved, default.as_deref())?
@@ -284,3 +289,65 @@ impl Drop for StopCallerGuard<'_> {
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod bounded_age_tests;
+
+#[cfg(test)]
+mod eviction_tests {
+    use super::*;
+    use crate::test_support::support::managers;
+
+    #[tokio::test]
+    async fn forgetting_chats_evicts_manager_lock_and_epoch_maps() -> Result<()> {
+        let (manager, _, _) = managers();
+        manager.start().await?;
+        for id in 1..=50 {
+            manager.protocol(|p| p.insert_chat(Chat::new(id, 1, 2, true, ChatState::Closed)))?;
+            let outbound = manager.outbound(id)?;
+            manager
+                .inner
+                .wire
+                .lock()
+                .map_err(|_| Error::Storage)?
+                .entry(id)
+                .or_default();
+            manager.forget(id).await?;
+            assert!(
+                manager
+                    .inner
+                    .outbound
+                    .lock()
+                    .map_err(|_| Error::Storage)?
+                    .contains_key(&id)
+            );
+            drop(outbound);
+            manager.prune_chat_maps(id)?;
+        }
+        assert!(
+            manager
+                .inner
+                .outbound
+                .lock()
+                .map_err(|_| Error::Storage)?
+                .is_empty()
+        );
+        assert!(
+            manager
+                .inner
+                .wire
+                .lock()
+                .map_err(|_| Error::Storage)?
+                .is_empty()
+        );
+        assert!(
+            manager
+                .inner
+                .epochs
+                .lock()
+                .map_err(|_| Error::Storage)?
+                .is_empty()
+        );
+        manager.stop().await
+    }
+}

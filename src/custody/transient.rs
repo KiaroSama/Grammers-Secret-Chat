@@ -473,9 +473,7 @@ impl<S: Storage> Storage for TransientStorage<S> {
             suspend_requests(&mut cleanup);
             // A recovered backend may finish a stop, but cannot accept any
             // key/counter change, new owner, or renewed participation.
-            if serde_json::to_vec(&cleanup).map_err(|_| Error::InvalidState)?
-                != serde_json::to_vec(state).map_err(|_| Error::InvalidState)?
-            {
+            if !cleanup.same_contents(state) {
                 return Err(Error::Storage);
             }
             return self.persist_suspension(cleanup);
@@ -498,8 +496,7 @@ impl<S: Storage> Storage for TransientStorage<S> {
             if let Some(id) = admitted_chat
                 && let Some(previous) = self.state.chats.get(&id)
                 && let Some(next) = state.chats.get(&id)
-                && serde_json::to_vec(previous).map_err(|_| Error::InvalidState)?
-                    != serde_json::to_vec(next).map_err(|_| Error::InvalidState)?
+                && !previous.same_contents(next)
             {
                 self.suspend(id)?;
             }
@@ -547,6 +544,9 @@ fn scrub_chat(chat: &mut crate::chat::Chat) {
     chat.outbox.clear();
     chat.gaps.clear();
     chat.gap_key_fingerprints.clear();
+    // The discarded gap can no longer have a resend obligation.
+    chat.gap_end = None;
+    chat.resend_due = None;
     chat.deliveries.clear();
     chat.service_deliveries.clear();
 }
@@ -556,6 +556,9 @@ fn projection(state: &State) -> State {
         chat.outbox.clear();
         chat.gaps.clear();
         chat.gap_key_fingerprints.clear();
+        // A projected snapshot does not own the gap or its resend obligation.
+        chat.gap_end = None;
+        chat.resend_due = None;
         chat.deliveries.clear();
         chat.service_deliveries.clear();
     }

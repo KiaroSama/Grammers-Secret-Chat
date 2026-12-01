@@ -5,21 +5,18 @@
 //! signature, run `rust-anything refresh` to regenerate the bindings. `rust-anything diff` checks
 //! behavior against what the source recorded.
 
-use aes::{
-    Aes256,
-    cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit},
+use crate::{
+    aes_ige,
+    crypto::{KEY_LENGTH, MAX_FRAME_LENGTH},
 };
 use serde_json::json;
-use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
-const KEY_LENGTH: usize = 256;
 const HEADER: usize = 24;
 const BLOCK: usize = 16;
 const MIN_PADDING: usize = 12;
-const MAX_PADDING: usize = 1024;
 
 fn direction(x: i64) -> Result<usize, String> {
     match x {
@@ -29,13 +26,12 @@ fn direction(x: i64) -> Result<usize, String> {
     }
 }
 
-fn check_key(key: &[u8]) -> Result<(), String> {
-    if key.len() != KEY_LENGTH {
-        return Err(format!(
+fn check_key(key: &[u8]) -> Result<&[u8; KEY_LENGTH], String> {
+    key.try_into().map_err(|_| {
+        format!(
             "ValueError: a shared key is exactly {KEY_LENGTH} bytes: protocol-reference.md §1.4"
-        ));
-    }
-    Ok(())
+        )
+    })
 }
 
 fn hash_pair(a: &[u8], b: &[u8]) -> [u8; 32] {
@@ -49,11 +45,8 @@ fn key_slice(key: &[u8], start: usize, end: usize) -> &[u8] {
     &key[start.min(key.len())..end.min(key.len())]
 }
 
-fn fingerprint(key: &[u8]) -> [u8; 8] {
-    let digest = Sha1::digest(key);
-    let mut out = [0; 8];
-    out.copy_from_slice(&digest[12..20]);
-    out
+fn fingerprint(key: &[u8; KEY_LENGTH]) -> [u8; 8] {
+    crate::crypto::key_fingerprint(key).to_le_bytes()
 }
 
 fn message_key(key: &[u8], payload: &[u8], x: usize) -> [u8; 16] {
@@ -64,10 +57,10 @@ fn message_key(key: &[u8], payload: &[u8], x: usize) -> [u8; 16] {
 }
 
 fn derive(key: &[u8], message: &[u8], x: usize) -> ([u8; 32], [u8; 32]) {
-    let a = hash_pair(message, key_slice(key, x, x + 36));
-    let b = hash_pair(key_slice(key, 40 + x, 76 + x), message);
-    let mut aes_key = a;
-    let mut iv = b;
+    let a = Zeroizing::new(hash_pair(message, key_slice(key, x, x + 36)));
+    let b = Zeroizing::new(hash_pair(key_slice(key, 40 + x, 76 + x), message));
+    let mut aes_key = *a;
+    let mut iv = *b;
     aes_key[8..24].copy_from_slice(&b[8..24]);
     iv[8..24].copy_from_slice(&a[8..24]);
     (aes_key, iv)
@@ -84,45 +77,25 @@ fn pad(payload: &mut Vec<u8>) -> Result<(), String> {
 fn ige(payload: &mut [u8], key: [u8; 32], iv: [u8; 32], encrypt: bool) {
     let key = Zeroizing::new(key);
     let iv = Zeroizing::new(iv);
-    let cipher = Aes256::new(&Array::from(*key));
-    let (mut previous_cipher, mut previous_plain) = ([0; BLOCK], [0; BLOCK]);
-    previous_cipher.copy_from_slice(&iv[..BLOCK]);
-    previous_plain.copy_from_slice(&iv[BLOCK..]);
-    for chunk in payload.as_chunks_mut::<BLOCK>().0 {
-        let mut input = [0; BLOCK];
-        input.copy_from_slice(chunk);
-        let (before, after) = if encrypt {
-            (&previous_cipher, &previous_plain)
-        } else {
-            (&previous_plain, &previous_cipher)
-        };
-        let mut block = Array::from(std::array::from_fn(|i| input[i] ^ before[i]));
-        if encrypt {
-            cipher.encrypt_block(&mut block);
-        } else {
-            cipher.decrypt_block(&mut block);
-        }
-        for i in 0..BLOCK {
-            chunk[i] = block[i] ^ after[i];
-        }
-        if encrypt {
-            previous_plain = input;
-            previous_cipher.copy_from_slice(chunk);
-        } else {
-            previous_cipher = input;
-            previous_plain.copy_from_slice(chunk);
-        }
+    if encrypt {
+        aes_ige::ige_encrypt(payload, &key, &iv);
+    } else {
+        aes_ige::ige_decrypt(payload, &key, &iv);
     }
 }
 
 fn encode(key: &[u8], body: &[u8], x: i64) -> Result<Vec<u8>, String> {
     let x = direction(x)?;
-    check_key(key)?;
+    let key = check_key(key)?;
     if !body.len().is_multiple_of(4) {
         return Err("ValueError: serialized TL body length must be divisible by four".into());
     }
     let size = u32::try_from(body.len()).map_err(|_| "OverflowError: int too big to convert")?;
-    let mut payload = size.to_le_bytes().to_vec();
+    let mut payload = Zeroizing::new(Vec::new());
+    payload
+        .try_reserve_exact(body.len().saturating_add(4 + MIN_PADDING + BLOCK - 1))
+        .map_err(|_| "RuntimeError: could not allocate an encrypted frame")?;
+    payload.extend_from_slice(&size.to_le_bytes());
     payload.extend_from_slice(body);
     pad(&mut payload)?;
     let message = message_key(key, &payload, x);
@@ -135,9 +108,13 @@ fn encode(key: &[u8], body: &[u8], x: i64) -> Result<Vec<u8>, String> {
 }
 
 fn decode(key: &[u8], frame: &[u8], x: usize) -> Result<Vec<u8>, &'static str> {
+    if frame.len() > MAX_FRAME_LENGTH {
+        return Err("the encrypted frame exceeds the local size limit");
+    }
     if frame.len() < HEADER + BLOCK {
         return Err("the frame is too short to hold a message");
     }
+    let key = key.try_into().map_err(|_| "invalid shared key length")?;
     if !bool::from(frame[..8].ct_eq(&fingerprint(key))) {
         return Err("the key fingerprint does not name a key this chat holds");
     }
@@ -167,15 +144,12 @@ fn decode(key: &[u8], frame: &[u8], x: usize) -> Result<Vec<u8>, &'static str> {
     if rest.len() - size < MIN_PADDING {
         return Err("the padding is shorter than the 12 bytes required");
     }
-    if rest.len() - size > MAX_PADDING {
-        return Err("the padding exceeds the maximum of 1024 bytes");
-    }
+    // TDLib can send more than 1024 padding bytes; the frame-size limit still applies.
     Ok(rest[..size].to_vec())
 }
 
 pub(crate) fn key_fingerprint_native(shared_key: &[u8]) -> Result<i64, String> {
-    check_key(shared_key)?;
-    Ok(i64::from_le_bytes(fingerprint(shared_key)))
+    Ok(crate::crypto::key_fingerprint(check_key(shared_key)?))
 }
 
 pub(crate) fn compute_msg_key_native(
@@ -204,8 +178,8 @@ pub(crate) fn decrypt_frame_native(
     frame: &[u8],
     x: i64,
 ) -> Result<Vec<u8>, String> {
-    check_key(shared_key)?;
-    decode(shared_key, frame, direction(x)?).map_err(String::from)
+    let key = check_key(shared_key)?;
+    decode(key, frame, direction(x)?).map_err(String::from)
 }
 
 /// Port of `key_fingerprint` (`rust/adapters/crypto_adapter.py:11`).
@@ -263,8 +237,8 @@ pub fn decrypt_frame(
 ) -> Result<serde_json::Value, String> {
     let shared_key = Zeroizing::new(shared_key);
     let x = direction(x)?;
-    check_key(&shared_key)?;
-    Ok(match decode(&shared_key, &frame, x) {
+    let key = check_key(&shared_key)?;
+    Ok(match decode(key, &frame, x) {
         Ok(body) => json!({"body": {"$bytes": body}}),
         Err(reason) => {
             let prefix = chat_id.map_or_else(String::new, |id| format!("[chat {id}] "));

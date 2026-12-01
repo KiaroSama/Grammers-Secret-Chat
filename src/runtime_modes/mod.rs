@@ -1,4 +1,37 @@
 //! Restartable, bounded, transient, and durable-ingress secret-chat managers.
+//!
+//! For pre-ack durable ingress, install the journal hook on your original pool
+//! before starting its runner. The strong manager replays committed updates.
+//!
+//! ```no_run
+//! use kiaro_secret_chat::{
+//!     custody::CustodyLimits, error::Result, grammers_client::Client,
+//!     grammers_mtsender::SenderPool, ingress::DurableIngress, manager::StrongSecretChatManager,
+//! };
+//! use std::sync::Arc;
+//!
+//! async fn start(
+//!     pool: SenderPool, ingress: Arc<DurableIngress>, limits: CustodyLimits,
+//!     baseline: Option<Vec<u8>>,
+//! ) -> Result<(StrongSecretChatManager, tokio::task::JoinHandle<()>)> {
+//!     ingress.prepare(&pool.handle, baseline).await?;
+//!     let client = Client::new(pool.handle.clone());
+//!     let runner = tokio::spawn(pool.runner.run());
+//!     let started = async {
+//!         let manager = StrongSecretChatManager::new(client, ingress, limits).await?;
+//!         manager.start().await?;
+//!         Ok(manager)
+//!     }.await;
+//!     match started {
+//!         Ok(manager) => Ok((manager, runner)),
+//!         Err(error) => {
+//!             runner.abort();
+//!             let _ = runner.await;
+//!             Err(error)
+//!         }
+//!     }
+//! }
+//! ```
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex as RecordMutex, MutexGuard};

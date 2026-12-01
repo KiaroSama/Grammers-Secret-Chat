@@ -32,8 +32,8 @@
 | Protocol core, TL codegen & PFS rekey | [src/protocol/](src/protocol/mod.rs), [build.rs](build.rs), [src/schema_generator.rs](src/schema_generator.rs), [src/wire.rs](src/wire.rs), [src/framing.rs](src/framing.rs), [src/rekey.rs](src/rekey.rs) | Generated Rust TL `types`/`enums`/`deserialize`/`wire` from the bundled schema, secret-chat layer support through 144, MTProto 2.0 encryption, `msg_key` KDF, sequence counters, gap queues, automatic and explicit PFS rekeying, previous-key cutover, duplicate wrapper dedup, versioned typed snapshots, and 12x12 key visualization ([src/visualization.rs](src/visualization.rs)). |
 | Full managers & runtime modes | [src/manager/](src/manager/mod.rs), [src/storage.rs](src/storage.rs), [src/storage_backend/](src/storage_backend/mod.rs), [src/binding_migration.rs](src/binding_migration.rs), [src/runtime_modes/](src/runtime_modes/mod.rs) | `manager::SecretChatManager<S, T>` and `manager::StrongSecretChatManager` (rich `send_message`/`send_message_with_options`, encrypted `send_file`/`forward_file`/`receive_file`/`save_file`, establishment, actions, custody/pause, autosave, typed `Event`/`MessageReceived` callbacks, and `grammers_mtsender` `DurableIngressHook` wiring), plus `CoreSecretChatManager`, `PersistentSecretChatManager`, `BoundedSecretChatManager`, `TransientSecretChatManager`, and explicit offline `v1`-to-`v2` migration (including historical encrypted and JSON stores). |
 | Custody & durable ingress | [src/custody/](src/custody/mod.rs), [src/ingress/](src/ingress/mod.rs), [src/binding.rs](src/binding.rs), [src/storage_file.rs](src/storage_file.rs) | Domain `v2` `AuthorizationBinding` (`Client::authorization_key_tag()`), `DurableIngress` pre-ack callback wiring, `EncryptedIngressStorage`, `CustodyLimits`/`StoreCustodyLimits`, `CustodyStorage`, `RelayDelivery`, atomic AES-256-GCM replacement, empty-lockfile integrity, strict duplicate-key serde rejection, stale-revision refusal, and explicit non-consuming polling + acknowledgement. |
-| Encrypted media & orchestration | [src/media/](src/media/mod.rs), [src/orchestration.rs](src/orchestration.rs) | Metadata for 8 media kinds (`photo`, `video`, `document`, `audio`, `voice_note`, `video_note`, `sticker`, `gif`), streaming AES-256-IGE (`EncryptingReader`, `FileSource`, `DocumentMediaInput`, `MediaReference`), Ogg Opus header detection, forwarding descriptors, atomic no-clobber file saving, plus caller-owned `MediaOrchestrator`, `AutoSaveSubscription`, `BoundedCustodySettlement`, and bounded async `BoundedLifecycleSubscription`. |
-| Auto-save & Desktop archive export | [src/autosave/](src/autosave/mod.rs), [src/export/](src/export/mod.rs), [src/export_archive.rs](src/export_archive.rs), [src/orchestration.rs](src/orchestration.rs) | Independently encrypted saved history (`AutoSaveStore`, `AutoSave`), full Telegram Desktop-compatible HTML/JSON rich exporter with embedded assets and packed-buffer ICC/JPEG thumbnail scaling, opt-in `DecodedImageBudget`, and staged atomic archive publication. |
+| Encrypted media & orchestration | [src/media/](src/media/mod.rs), [src/orchestration.rs](src/orchestration.rs) | Metadata for 8 media kinds (`photo`, `video`, `document`, `audio`, `voice_note`, `video_note`, `sticker`, `gif`), streaming AES-256-IGE (`EncryptingReader`, `FileSource`, `DocumentMediaInput`, `MediaReference`), Ogg Opus header detection, forwarding descriptors, no-clobber file saving (atomic where hard links are supported), plus caller-owned `MediaOrchestrator`, `AutoSaveSubscription`, `BoundedCustodySettlement`, and bounded async `BoundedLifecycleSubscription`. |
+| Auto-save & Desktop archive export | [src/autosave/](src/autosave/mod.rs), [src/export/](src/export/mod.rs), [src/export_archive/](src/export_archive/mod.rs), [src/orchestration.rs](src/orchestration.rs) | Saved history in AES-256-GCM (`AutoSaveStore`) or plaintext JSON (`autosave::AutoSave`), plus Telegram Desktop-compatible HTML/JSON export with embedded assets, ICC/JPEG thumbnail scaling, opt-in `DecodedImageBudget`, and staged archive publication. |
 | Maintenance utilities | [src/bin/check-test-matrix.rs](src/bin/check-test-matrix.rs), [src/bin/generate-schema.rs](src/bin/generate-schema.rs), [src/bin/matrix-evidence.rs](src/bin/matrix-evidence.rs), [src/bin/migration-audit.rs](src/bin/migration-audit.rs), [src/bin/prepare-sdk.rs](src/bin/prepare-sdk.rs) | CI matrix verification, secret-chat TL schema generation, migration ledger auditing, matrix evidence validation, and vendored SDK preparation. |
 
 ## Build and use
@@ -44,10 +44,12 @@ Add the crate to a Rust application by Git tag or commit:
 
 ```toml
 [dependencies]
-kiaro-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.6.1" }
+kiaro-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.7.0" }
 ```
 
 Read the [integration and upgrade boundaries](docs/integration-boundaries.md), including the `v0.5.0` authorization binding `v2` change and explicit offline migration helpers, before opening an existing `v1` store.
+
+`desktop-export` is on by default. Set `default-features = false` to omit the Desktop archive export APIs from the headless library. In v0.7.0 this does not trim the dependency graph or gate the maintenance binaries.
 
 ### Prebuilt signed binaries (no local build needed)
 
@@ -63,19 +65,31 @@ with an empty Cargo cache. Keep the fetch unrestricted by `--target`.
 ```powershell
 cargo fetch --locked
 cargo fmt --all --check
-cargo clippy --locked --all-targets --no-deps -- -D warnings
-cargo test --locked
+cargo clippy --locked --all-features --all-targets --no-deps -- -D warnings
+cargo test --locked --all-features
 ```
+
+CI validates the four compile-checked Rust documentation examples separately from the native test identity inventory.
 
 ## Runtime logging
 
-Maintenance binaries write structured UTC logs under `<launcher-root>/logs/<tool-name>_YYYY-MM-DD_HH-mm-ss_UTC.log` with format `[YYYY-MM-DD HH:mm:ss UTC] [LEVEL] [COMPONENT] Message`. No keys, ciphertexts, payloads, or credentials are written to logs or error messages.
+The maintenance binaries write UTF-8 files named `logs/<tool-name>_YYYY-MM-DD_HH-mm-ss_UTC.log`. The `logs/` directory sits beside the executable, or beside `bin/` for an executable installed there. Set `KIARO_LOG_DIR` to an absolute path to override that location. By default, Cargo executables under `target/` skip file logging.
+
+Each line uses `[YYYY-MM-DD HH:mm:ss UTC] [LEVEL] [COMPONENT] Message`. Levels are `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`. Runs starting in the same second add `_1`, `_2`, and so on before `.log`. Files contain operation summaries, not raw input, output paths, credentials, or keys. If the file cannot be opened or written, the tool warns on stderr and continues with console output. The tools do not rotate or remove old logs; review files before attaching them to a support report.
 
 ## Security and storage boundaries
 
 - First-party Rust sources forbid `unsafe` code (`#![forbid(unsafe_code)]`) and zeroize secret keys and temporary crypto buffers on drop.
-- All encrypted stores require an explicit absolute path (never defaulting to CWD), exclusive staging files, flushing, atomic replacement without an unlink gap, and cooperative empty-lockfile guards. Callers own directory ACLs, key custody, and anti-rollback anchors.
+- The crate does not implement MTProto 1.0. The protocol layer check reports `LayerUnsupported` for peer announcements below secret-chat layer 73.
+- `storage_backend::{FileStorage, ProtectedFileStorage}`, `EncryptedIngressStorage` / `EncryptedIngressStore`, `CustodyStore`, and `AutoSaveStore` encrypt data at rest with AES-256-GCM. These stores use explicit absolute paths, exclusive staging files, flushing, atomic replacement, and cooperative lockfiles. Callers manage directory permissions, encryption keys, and anti-rollback anchors.
+- `storage::FileStorage` and `autosave::AutoSave` write plaintext JSON. Use an encrypted store or provide your own filesystem encryption to protect keys and messages at rest.
 - See [docs/architecture.md](docs/architecture.md), [docs/bounded-mode.md](docs/bounded-mode.md), [docs/transient-mode.md](docs/transient-mode.md), [docs/strong-ingress.md](docs/strong-ingress.md), [docs/protocol-reference.md](docs/protocol-reference.md), [docs/benchmarks/checkpoint-storage.md](docs/benchmarks/checkpoint-storage.md), and [docs/interop-testing.md](docs/interop-testing.md) for full contracts.
+
+### Encrypted manager storage and autosave
+
+Open `storage::EncryptedFileStorage` with a dedicated key and an absolute path in a private directory. To convert an existing plaintext manager snapshot, stop the manager and call `storage::migrate_plaintext_to_encrypted(source, destination, key)`. The destination must not exist. Migration preserves settings and leaves both the plaintext snapshot and any configured plaintext archive unchanged. It does not enable encrypted autosave.
+
+For encrypted saved history, open an `AutoSave` with `AutoSave::open_encrypted` using a separate key and a private directory. Pass it to `SecretChatManager::new_with_encrypted_autosave(transport, storage, authorization, options, archive)`. Use durable storage, leave `Options.auto_save_folder` unset, and make the archive owner match the manager's authorization. Reopen and supply the archive on each process start. The archive encrypts the record log and download obligations. The manager still writes downloaded attachments as unencrypted files. `AutoSaveStore::open_bound` opens the separate typed store; the manager constructor takes an `AutoSave`.
 
 ## Verification and testing
 

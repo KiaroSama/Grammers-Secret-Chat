@@ -13,7 +13,7 @@ use super::{
     model_dialogs::DialogInfo,
     model_media::MediaContent,
     model_message::*,
-    thumbnail::{ThumbnailOptions, write_image_thumb},
+    thumbnail::{ThumbnailOptions, write_image_thumb_with_budget},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};
@@ -44,8 +44,24 @@ pub fn write_userpic_thumb(
     userpic: &UserpicData,
     postfix: &str,
 ) -> String {
+    write_userpic_thumb_with_budget(
+        base,
+        large_path,
+        userpic,
+        postfix,
+        super::DecodedImageBudget::default(),
+    )
+}
+
+fn write_userpic_thumb_with_budget(
+    base: &Path,
+    large_path: &str,
+    userpic: &UserpicData,
+    postfix: &str,
+    budget: super::DecodedImageBudget,
+) -> String {
     let size = userpic.pixel_size.saturating_mul(2);
-    write_image_thumb(
+    write_image_thumb_with_budget(
         base,
         large_path,
         |_| (size, size),
@@ -53,6 +69,7 @@ pub fn write_userpic_thumb(
             postfix,
             ..Default::default()
         },
+        budget,
     )
     .0
 }
@@ -110,7 +127,13 @@ impl WrapBase {
                 large_link: photo.image.file.relative_path.clone(),
                 ..Default::default()
             };
-            userpic.image_link = write_userpic_thumb(base, &userpic.large_link, &userpic, "_thumb");
+            userpic.image_link = write_userpic_thumb_with_budget(
+                base,
+                &userpic.large_link,
+                &userpic,
+                "_thumb",
+                self.context.image_budget,
+            );
             append(&mut result, self.push_div("userpic_wrap", ""));
             append(&mut result, self.push_userpic(&userpic)?);
             append(&mut result, self.pop_tag()?);

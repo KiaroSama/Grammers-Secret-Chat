@@ -144,7 +144,8 @@ pub(crate) fn run() {
                 &[1; 64],
                 1,
                 &mut pixel,
-            );
+            )
+            .unwrap();
             assert_eq!(pixel, [129]);
         }),
     ];
@@ -153,4 +154,58 @@ pub(crate) fn run() {
         .filter_map(|(name, check)| std::panic::catch_unwind(*check).err().map(|_| *name))
         .collect::<Vec<_>>();
     assert!(failures.is_empty(), "JPEG audit regressions: {failures:?}");
+}
+
+#[test]
+fn parse_sof_rejects_non_sof_markers_without_panicking() {
+    for marker in [Marker::SOI, Marker::APP(0), Marker::SOF(4)] {
+        assert!(matches!(
+            parse_sof(&mut Cursor::new([0u8, 11]), marker),
+            Err(Error::Format(_))
+        ));
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::test_runner::Config::with_cases(128))]
+    #[test]
+    fn mutated_jpeg_bytes_never_panic_decoder(
+        lossy in proptest::bool::ANY,
+        edits in proptest::collection::vec((0usize..1024, proptest::num::u8::ANY, 0u8..3), 0..24),
+    ) {
+        let mut bytes = if lossy {
+            let mut bytes = header(0xc0, 8, 8, 1);
+            let mut quantization = vec![0];
+            quantization.extend([1; 64]);
+            segment(&mut bytes, 0xdb, &quantization);
+            let mut ac = vec![0x10, 1];
+            ac.extend([0; 15]);
+            ac.push(0);
+            segment(&mut bytes, 0xc4, &ac);
+            segment(&mut bytes, 0xda, &[1, 1, 0, 0, 63, 0]);
+            bytes.extend([0x3f, 255, 217]);
+            bytes
+        } else {
+            lossless(8, 1, 1, 0, false, &[0x7f])
+        };
+        for (index, value, operation) in edits {
+            let index = index % bytes.len().max(1);
+            match operation {
+                0 => bytes.truncate(index),
+                1 => drop(bytes.splice(index..index, [255, value])),
+                _ => {
+                    if let Some(byte) = bytes.get_mut(index) {
+                        *byte ^= value;
+                    }
+                }
+            }
+        }
+        let mut decoder = Decoder::new(Cursor::new(bytes));
+        decoder.set_max_decoding_buffer_size(2 * 1024 * 1024);
+        let header = decoder.read_info();
+        let _ = decoder.info();
+        if header.is_ok() {
+            let _ = decoder.decode();
+        }
+    }
 }

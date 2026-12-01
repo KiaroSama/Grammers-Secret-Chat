@@ -79,8 +79,13 @@ impl FileStorage {
             ));
         }
         self.check_permissions()?;
-        let _lock = storage_file::lock_store(&self.path)
-            .map_err(|_| corrupt("secret-chat store lock is unavailable or invalid"))?;
+        let _lock = storage_file::lock_store(&self.path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::WouldBlock {
+                SecretChatError::Protocol("secret-chat store is locked by another handle")
+            } else {
+                corrupt("secret-chat store lock could not be opened or validated")
+            }
+        })?;
         self.check_permissions()?;
         let raw = storage_file::read_store(&self.path)
             .map_err(|_| corrupt("failed to read secret-chat store"))?;
@@ -260,5 +265,28 @@ impl SecretChatStore for ProtectedFileStorage {
     }
     fn mark_transient_suspended(&self, id: i32) -> Result<()> {
         self.0.mark_transient_suspended(id)
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+
+    #[test]
+    fn file_store_lock_contention_is_not_reported_as_corruption()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("checkpoints");
+        let store = FileStorage::open(&path, [7; 32], "test")?;
+        let lock = storage_file::lock_store(&path)?;
+        assert_eq!(
+            store.load_all().err(),
+            Some(SecretChatError::Protocol(
+                "secret-chat store is locked by another handle"
+            ))
+        );
+        drop(lock);
+        assert!(store.load_all()?.chats.is_empty());
+        Ok(())
     }
 }

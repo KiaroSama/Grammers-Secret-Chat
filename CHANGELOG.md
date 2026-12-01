@@ -5,6 +5,38 @@ package by commit and reads this file before moving its pin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) with the pre-1.0 rule that a minor bump may break.
 
+## 0.7.0 - 2026-11-30
+
+### Added
+
+- Add `storage::EncryptedFileStorage` and `migrate_plaintext_to_encrypted`. Migration preserves settings, requires a new destination, and leaves the plaintext source and any configured plaintext archive unchanged.
+- Add `SecretChatManager::new_with_encrypted_autosave` for an archive opened with `AutoSave::open_encrypted`. It protects saved records and download obligations; downloaded attachments remain plaintext. Add `AutoSaveStore::open_bound` for the separate typed store.
+- Re-export `protocol::{PersistedProtocolState, PersistedExchangeRole}`. Add `Transport::unregister_chat` with a default no-op, `write_image_thumb_with_budget`, and `export::Settings::image_budget`.
+- Add the default-on `desktop-export` Cargo feature and a CI check for the headless library. Optional dependency trimming and tools/binary gating are deferred to v0.8; `CARGO_BIN_EXE_*` integration tests depend on default-built binaries.
+- Add UTC maintenance-tool file logs, compile-checked Rust examples, Windows Clippy, warning-free documentation checks, and lockfile auditing.
+
+### Changed
+
+- Use Jiff in place of the direct Chrono dependency, align Base64 and SHA-2, and use the existing MD5 crate for Telegram's legacy media fingerprint. Chrono remains in `Cargo.lock` only as an optional dependency of `serde_with` through the vendored Grammers session crate; no workspace feature activates it.
+- Split oversized source and test modules, reuse core Rust helpers, tighten compatibility bridges, and keep `MediaContent` unchanged. Align the gap byte cap with the 16 MiB checkpoint pending-data cap.
+- Refresh development and migration instructions, third-party attributions, protocol and storage documentation, and the exact test inventory. Include the locked-dependency documentation follow-up from PR #56.
+- Prepare release builds for the existing four 64-bit Windows and Linux targets. Binary branding was deferred because there is no approved project icon.
+- [ADR 0008](docs/adr/0008-single-canonical-core.md) defers frame crypto, DH, runtime rekey and sequence adapters, full media convergence, and HTML handler escaping to v0.8.
+
+### Fixed
+
+- Accept negative nonzero chat IDs consistently. Handle malformed service actions without wedging delivery. Clear protected close state and roll back failed bounded registration.
+- Count rekey messages under the current key and preserve delivery and gap state during typed replay. Limit updates to the affected chat and release transport and manager caches after a chat is forgotten.
+- Accept authenticated TDLib receive padding above 1024 bytes while keeping minimum padding and frame limits. Preserve no-clobber media publication where hard links are unavailable and reject oversized media reservations before the download.
+- Bound image decompression, replace JPEG decoder panic paths with errors, and add mutation coverage. Make Windows temp-file checks and async regression waits more reliable.
+- Preserve native paths in the maintenance tools, sync schema publication on Unix, and make `prepare-sdk` create missing output parents from the bundled upstream manifest.
+
+### Security
+
+- Use fixed-width Diffie-Hellman exponentiation, cache only verified prime parameters, zeroize additional key and plaintext buffers, and reject all-zero authorization tags and bidirectional filename controls.
+- Unix stores reject group- or world-readable files and refuse symlink leaves on protected paths. Bound autosave reads, tie encrypted writes to their owner process, and keep explicit plaintext stores documented separately.
+- Generate media keys and IVs before constructing the key record. Keep protocol-mandated hashes documented and test-only AES key material out of literal-key scan results.
+
 ## [0.6.1] - 2026-11-28
 
 ### Fixed
@@ -54,7 +86,7 @@ package by commit and reads this file before moving its pin. The format follows
 ### Added
 
 - Full managed API and `bf0fc26` feature parity restored on top of `v0.4.0` audit hardening:
-  - Generated Layer-202 Rust secret-chat TL `types::*`, `enums::*`, `LAYER`, `name_for_id`,
+  - Generated Layer-144 Rust secret-chat TL `types::*`, `enums::*`, `LAYER`, `name_for_id`,
     `deserialize::*`, `wire::{validate, validate_at_depth, constructor_count}`, `build.rs`,
     and `schema_generator`.
   - Full `manager::SecretChatManager<S, T>` and `manager::StrongSecretChatManager` with

@@ -4,6 +4,7 @@ use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
     fs::File,
+    io,
     path::{Component, PathBuf},
 };
 
@@ -20,10 +21,10 @@ use crate::{
     storage_file,
 };
 
-const MAGIC: &[u8; 8] = b"KSCAUT01";
+const MAGIC: &[u8] = b"KSCAUT01";
+const MAGIC_V2: &[u8] = b"KIARO-AUTOSAVE-V2\0";
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
-const HEADER_LEN: usize = MAGIC.len() + NONCE_LEN;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct SavedMediaRecord {
@@ -170,41 +171,13 @@ where
     K: Deserialize<'de> + Ord,
     V: Deserialize<'de>,
 {
-    struct UniqueMap<K, V>(std::marker::PhantomData<(K, V)>);
-
-    impl<'de, K, V> serde::de::Visitor<'de> for UniqueMap<K, V>
-    where
-        K: Deserialize<'de> + Ord,
-        V: Deserialize<'de>,
-    {
-        type Value = BTreeMap<K, V>;
-
-        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            formatter.write_str("unique auto-save history identities")
-        }
-
-        fn visit_map<A>(self, mut input: A) -> Result<Self::Value, A::Error>
-        where
-            A: serde::de::MapAccess<'de>,
-        {
-            let mut entries = BTreeMap::new();
-            while let Some(id) = input.next_key()? {
-                match entries.entry(id) {
-                    std::collections::btree_map::Entry::Vacant(entry) => {
-                        entry.insert(input.next_value()?);
-                    }
-                    std::collections::btree_map::Entry::Occupied(_) => {
-                        return Err(serde::de::Error::custom(
-                            "duplicate auto-save history identity",
-                        ));
-                    }
-                }
-            }
-            Ok(entries)
-        }
-    }
-
-    deserializer.deserialize_map(UniqueMap(std::marker::PhantomData))
+    use crate::storage::strict::{DuplicateCheck, deserialize_unique_map_with};
+    deserialize_unique_map_with(
+        deserializer,
+        "unique auto-save history identities",
+        "duplicate auto-save history identity",
+        DuplicateCheck::BeforeValue,
+    )
 }
 
 /// Holds an exclusive lock for the lifetime of the store. The caller must use
@@ -212,6 +185,8 @@ where
 pub struct AutoSaveStore {
     path: PathBuf,
     key: Zeroizing<[u8; 32]>,
+    owner_pid: u32,
+    binding: Option<String>,
     _lock: File,
     state: State,
     uncertain: bool,
@@ -219,7 +194,28 @@ pub struct AutoSaveStore {
 
 impl AutoSaveStore {
     pub fn open(store_path: PathBuf, key: [u8; 32]) -> Result<Self, SecretChatError> {
+        Self::open_inner(store_path, Zeroizing::new(key), None)
+    }
+
+    /// Open a new or existing store authenticated to a stable owner identity.
+    /// Bound and legacy files cannot be opened interchangeably.
+    pub fn open_bound(
+        store_path: PathBuf,
+        key: [u8; 32],
+        owner_auth_id: String,
+    ) -> Result<Self, SecretChatError> {
         let key = Zeroizing::new(key);
+        if owner_auth_id.is_empty() || owner_auth_id.len() > 1024 {
+            return Err(parameter("invalid auto-save owner identity"));
+        }
+        Self::open_inner(store_path, key, Some(owner_auth_id))
+    }
+
+    fn open_inner(
+        store_path: PathBuf,
+        key: Zeroizing<[u8; 32]>,
+        binding: Option<String>,
+    ) -> Result<Self, SecretChatError> {
         if store_path
             .components()
             .any(|part| part == Component::ParentDir)
@@ -233,15 +229,21 @@ impl AutoSaveStore {
         })?;
         let lock = storage_file::lock_store(&path)
             .map_err(|_| store_error("could not lock auto-save store"))?;
-        let state = match storage_file::read_store(&path)
-            .map_err(|_| store_error("could not read auto-save store"))?
-        {
-            Some(raw) => decode(&raw, &key)?,
+        let state = match storage_file::read_private_store(&path).map_err(|error| {
+            if error.kind() == io::ErrorKind::PermissionDenied {
+                store_error("auto-save store requires private file permissions")
+            } else {
+                store_error("could not read auto-save store")
+            }
+        })? {
+            Some(raw) => decode(&raw, &key, binding.as_deref())?,
             None => State::default(),
         };
         Ok(Self {
             path,
             key,
+            owner_pid: std::process::id(),
+            binding,
             _lock: lock,
             state,
             uncertain: false,
@@ -344,12 +346,15 @@ impl AutoSaveStore {
     }
 
     fn persist(&mut self, next: State) -> Result<(), SecretChatError> {
+        if self.owner_pid != std::process::id() {
+            return Err(store_error("auto-save store belongs to another process"));
+        }
         if self.uncertain {
             return Err(store_error(
                 "reopen the auto-save store after an uncertain write",
             ));
         }
-        let raw = encode(&next, &self.key)?;
+        let raw = encode(&next, &self.key, self.binding.as_deref())?;
         match storage_file::atomic_replace(&self.path, &raw) {
             Ok(()) => {
                 self.state = next;
@@ -367,12 +372,25 @@ impl AutoSaveStore {
     }
 }
 
-fn encode(state: &State, key: &[u8; 32]) -> Result<Vec<u8>, SecretChatError> {
+fn header_and_aad(binding: Option<&str>) -> (&'static [u8], std::borrow::Cow<'static, [u8]>) {
+    match binding {
+        Some(owner) => (MAGIC_V2, [MAGIC_V2, owner.as_bytes()].concat().into()),
+        None => (MAGIC, MAGIC.into()),
+    }
+}
+
+fn encode(
+    state: &State,
+    key: &[u8; 32],
+    binding: Option<&str>,
+) -> Result<Vec<u8>, SecretChatError> {
+    let (magic, aad) = header_and_aad(binding);
+    let header_len = magic.len() + NONCE_LEN;
     let payload = Zeroizing::new(
         serde_json::to_vec(state)
             .map_err(|_| store_error("could not serialize auto-save history"))?,
     );
-    if payload.len() > storage_file::MAX_STORE_BYTES - HEADER_LEN - TAG_LEN {
+    if payload.len() > storage_file::MAX_STORE_BYTES - header_len - TAG_LEN {
         return Err(store_error(
             "auto-save history exceeds the store size limit",
         ));
@@ -386,22 +404,24 @@ fn encode(state: &State, key: &[u8; 32]) -> Result<Vec<u8>, SecretChatError> {
             &Nonce::from(nonce),
             Payload {
                 msg: &payload,
-                aad: MAGIC,
+                aad: &aad,
             },
         )
         .map_err(|_| store_error("could not encrypt auto-save history"))?;
-    let mut raw = Vec::with_capacity(HEADER_LEN + ciphertext.len());
-    raw.extend_from_slice(MAGIC);
+    let mut raw = Vec::with_capacity(header_len + ciphertext.len());
+    raw.extend_from_slice(magic);
     raw.extend_from_slice(&nonce);
     raw.extend_from_slice(&ciphertext);
     Ok(raw)
 }
 
-fn decode(raw: &[u8], key: &[u8; 32]) -> Result<State, SecretChatError> {
-    if raw.len() < HEADER_LEN + TAG_LEN || !raw.starts_with(MAGIC) {
+fn decode(raw: &[u8], key: &[u8; 32], binding: Option<&str>) -> Result<State, SecretChatError> {
+    let (magic, aad) = header_and_aad(binding);
+    let header_len = magic.len() + NONCE_LEN;
+    if raw.len() < header_len + TAG_LEN || !raw.starts_with(magic) {
         return Err(store_error("invalid auto-save file header"));
     }
-    let nonce: [u8; NONCE_LEN] = raw[MAGIC.len()..HEADER_LEN]
+    let nonce: [u8; NONCE_LEN] = raw[magic.len()..header_len]
         .try_into()
         .map_err(|_| store_error("invalid auto-save nonce"))?;
     let payload = Zeroizing::new(
@@ -409,8 +429,8 @@ fn decode(raw: &[u8], key: &[u8; 32]) -> Result<State, SecretChatError> {
             .decrypt(
                 &Nonce::from(nonce),
                 Payload {
-                    msg: &raw[HEADER_LEN..],
-                    aad: MAGIC,
+                    msg: &raw[header_len..],
+                    aad: &aad,
                 },
             )
             .map_err(|_| store_error("could not authenticate auto-save history"))?,
@@ -436,5 +456,25 @@ fn store_error(reason: &str) -> SecretChatError {
     SecretChatError::StoreCorrupt {
         chat_id: None,
         reason: reason.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn autosave_store_rejects_writes_from_a_different_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.bin");
+        let mut store = AutoSaveStore::open(path.clone(), [42; 32]).unwrap();
+        store.start_auto_save(7).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        store.owner_pid ^= 1;
+        assert!(
+            matches!(store.stop_auto_save(7), Err(SecretChatError::StoreCorrupt { reason, .. }) if reason == "auto-save store belongs to another process")
+        );
+        assert!(store.is_auto_save_enabled(7));
+        assert_eq!(std::fs::read(path).unwrap(), before);
     }
 }

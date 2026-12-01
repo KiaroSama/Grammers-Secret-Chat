@@ -1,6 +1,6 @@
 //! Byte serialization rules from Telegram Desktop's export writer (GPL-3.0).
 
-use chrono::{Local, TimeZone};
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 
 fn escape(data: &[u8]) -> Vec<u8> {
@@ -85,11 +85,12 @@ pub fn serialize_date(date: i64) -> Result<Vec<u8>, String> {
     if cfg!(windows) && date < 0 {
         return Err("OSError: [Errno 22] Invalid argument".into());
     }
-    let t = Local
-        .timestamp_opt(date, 0)
-        .single()
-        .ok_or("OSError: [Errno 22] Invalid argument")?;
-    Ok(escape(t.format("%Y-%m-%dT%H:%M:%S").to_string().as_bytes()))
+    let t = Timestamp::from_second(date)
+        .map_err(|_| "OSError: [Errno 22] Invalid argument")?
+        .to_zoned_datetime(TimeZone::system());
+    Ok(escape(
+        t.strftime("%Y-%m-%dT%H:%M:%S").to_string().as_bytes(),
+    ))
 }
 pub fn serialize_date_raw(date: i64) -> Result<Vec<u8>, String> {
     Ok(escape(date.to_string().as_bytes()))

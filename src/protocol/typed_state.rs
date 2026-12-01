@@ -179,8 +179,7 @@ fn validate_flat(flat: &PersistedProtocolState) -> Result<(), SecretChatError> {
     Ok(())
 }
 
-// The flat checkpoint is internal; the public compatibility boundary is JSON.
-#[allow(private_interfaces)]
+// JSON remains the compatibility boundary for versioned checkpoint files.
 impl TypedPersistedProtocol {
     pub fn from_flat(flat: &PersistedProtocolState) -> Result<Self, SecretChatError> {
         validate_flat(flat)?;

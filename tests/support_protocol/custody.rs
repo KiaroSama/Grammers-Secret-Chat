@@ -196,7 +196,7 @@ pub fn bounded_capacity_pauses_and_keeps_original_wire() {
     .unwrap();
     let mut p = Protocol::open(backend, auth()).unwrap();
     install(&mut p);
-    let before = p.retry_pending(1).unwrap().remove(0).outgoing.frame;
+    let before = std::mem::take(&mut p.retry_pending(1).unwrap().remove(0).outgoing.frame);
     assert!(p.send_message(1, "exhaust".into(), None, None).is_err());
     let chat = p.chat_record(1).unwrap();
     assert!(chat.paused);

@@ -267,7 +267,7 @@ pub fn test_a_resend_request_is_answered_even_while_it_is_out_of_order() {
     );
     assert!(p.receive(1, &request, None, 1).unwrap().sends.is_empty());
     for raw in [0, 1] {
-        let body = envelope(raw, 0, 144, true).body;
+        let body = std::mem::take(&mut envelope(raw, 0, 144, true).body);
         let effects = p.receive(1, &peer_frame(&body, 7), None, 1).unwrap();
         assert!(
             effects
@@ -348,7 +348,7 @@ pub fn fallback_adoption_queues_new_key_confirmation_with_an_open_gap() {
         Ok(())
     })
     .unwrap();
-    let body = envelope(1, 0, 144, true).body;
+    let body = std::mem::take(&mut envelope(1, 0, 144, true).body);
     let before = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

@@ -157,8 +157,9 @@ pub fn splice(encoded: &[u8], dpm: (u32, u32), icc: &[u8], comments: &[u8]) -> R
     result.extend_from_slice(&encoded[end..]);
     Ok(result)
 }
-/// Optional limits for JPEG thumbnails. The archive keeps the original when a limit is exceeded.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Decode and scaling limits. The archive keeps the original when a limit is exceeded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct DecodedImageBudget {
     /// Maximum estimated bytes for packed decode, color conversion and scaling buffers.
     /// This is not a process memory limit; encoded input and codec bookkeeping are separate.
@@ -169,22 +170,33 @@ pub struct DecodedImageBudget {
     pub max_dimension: u32,
 }
 
+impl Default for DecodedImageBudget {
+    fn default() -> Self {
+        Self {
+            max_decoded_bytes: 400 * 1024 * 1024,
+            max_pixels: 24_000_000,
+            max_dimension: 9999,
+        }
+    }
+}
+
 impl DecodedImageBudget {
-    pub(crate) fn allows_jpeg(self, jpeg: &[u8], target: (u32, u32)) -> bool {
-        let mut decoder = jpeg_decoder::Decoder::new(Cursor::new(jpeg));
-        let Some(info) = decoder.read_info().ok().and_then(|()| decoder.info()) else {
-            return false;
-        };
-        let (sw, sh) = (u32::from(info.width), u32::from(info.height));
-        let (tw, th) = target;
-        let (source, output) = (u64::from(sw) * u64::from(sh), u64::from(tw) * u64::from(th));
-        if [sw, sh, tw, th]
-            .into_iter()
-            .any(|n| n == 0 || n > self.max_dimension)
-            || source.max(output) > self.max_pixels
-        {
+    pub(crate) fn allows_geometry(self, (w, h): (u32, u32)) -> bool {
+        w != 0
+            && h != 0
+            && w < 10000
+            && h < 10000
+            && w.max(h) <= self.max_dimension
+            && u64::from(w) * u64::from(h) <= self.max_pixels
+    }
+
+    fn allows_jpeg(self, source: (u32, u32), target: (u32, u32)) -> bool {
+        if !self.allows_geometry(source) || !self.allows_geometry(target) {
             return false;
         }
+        let (sw, sh) = source;
+        let (tw, th) = target;
+        let (source, output) = (u64::from(sw) * u64::from(sh), u64::from(tw) * u64::from(th));
         // Allow two four-byte source surfaces and the RGB scaler's one i64 intermediate.
         let intermediate = if (tw, th) == (sw, sh) {
             0
@@ -206,25 +218,33 @@ impl DecodedImageBudget {
 
 /// Decode with integer IDCT, apply Qt color and scaling arithmetic, and encode with mozjpeg.
 pub fn desktop_thumb(source: &[u8], size: (u32, u32), quality: Option<u8>) -> Result<Vec<u8>> {
-    // The safe mozjpeg wrapper can unwind on a native failure.
-    catch_unwind(AssertUnwindSafe(|| thumbnail(source, size, quality)))
-        .map_err(|_| ExportError::Image)?
+    desktop_thumb_with_budget(source, size, quality, DecodedImageBudget::default())
 }
 
-fn thumbnail(source: &[u8], size: (u32, u32), quality: Option<u8>) -> Result<Vec<u8>> {
+pub fn desktop_thumb_with_budget(
+    source: &[u8],
+    size: (u32, u32),
+    quality: Option<u8>,
+    budget: DecodedImageBudget,
+) -> Result<Vec<u8>> {
+    // The safe mozjpeg encoder wrapper can unwind on a native failure.
+    catch_unwind(AssertUnwindSafe(|| {
+        thumbnail(source, size, quality, budget)
+    }))
+    .map_err(|_| ExportError::Image)?
+}
+
+fn thumbnail(
+    source: &[u8],
+    size: (u32, u32),
+    quality: Option<u8>,
+    budget: DecodedImageBudget,
+) -> Result<Vec<u8>> {
     let mut decoder = jpeg_decoder::Decoder::new(Cursor::new(source));
-    decoder.set_max_decoding_buffer_size(400 * 1024 * 1024);
+    decoder.set_max_decoding_buffer_size(budget.max_decoded_bytes);
     decoder.read_info().map_err(|_| ExportError::Image)?;
     let info = decoder.info().ok_or(ExportError::Image)?;
-    if info.width == 0
-        || info.height == 0
-        || info.width >= 10000
-        || info.height >= 10000
-        || size.0 == 0
-        || size.1 == 0
-        || size.0 >= 10000
-        || size.1 >= 10000
-    {
+    if !budget.allows_jpeg((u32::from(info.width), u32::from(info.height)), size) {
         return Err(ExportError::Image);
     }
     let decoded = decoder.decode().map_err(|_| ExportError::Image)?;

@@ -1,7 +1,7 @@
 //! Ownership-aware temporary files. Cleanup requires affirmative owner-death evidence.
 use crate::error::{Error, Result};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
     ops::{Deref, DerefMut},
@@ -41,7 +41,6 @@ pub(crate) fn create(parent: &Path, prefix: &str) -> Result<OwnedTemporary> {
     })
 }
 impl OwnedTemporary {
-    #[cfg(test)]
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
@@ -152,26 +151,19 @@ fn native_process(pid: u32) -> ProcessState {
     }
     #[cfg(target_os = "windows")]
     {
-        let output = std::process::Command::new("tasklist.exe")
+        let Some(root) = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+        else {
+            return ProcessState::Unknown;
+        };
+        match std::process::Command::new(root.join("System32").join("tasklist.exe"))
             .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-            .output();
-        match output {
+            .stdin(std::process::Stdio::null())
+            .output()
+        {
             Ok(output) if output.status.success() => {
-                let Ok(text) = std::str::from_utf8(&output.stdout) else {
-                    return ProcessState::Unknown;
-                };
-                if text.lines().any(|line| {
-                    line.split(',')
-                        .nth(1)
-                        .is_some_and(|value| value.trim_matches('"').parse::<u32>() == Ok(pid))
-                }) {
-                    ProcessState::Alive
-                } else if !text.contains('"') && !text.trim().is_empty() && output.stderr.is_empty()
-                {
-                    ProcessState::Dead
-                } else {
-                    ProcessState::Unknown
-                }
+                parse_tasklist_output(pid, &output.stdout, &output.stderr)
             }
             _ => ProcessState::Unknown,
         }
@@ -181,6 +173,24 @@ fn native_process(pid: u32) -> ProcessState {
         ProcessState::Unknown
     }
 }
+#[cfg(any(windows, test))]
+fn parse_tasklist_output(pid: u32, stdout: &[u8], stderr: &[u8]) -> ProcessState {
+    let text = String::from_utf8_lossy(stdout);
+    if text.lines().any(|line| {
+        // The quoted image name may itself contain commas.
+        line.strip_prefix('"')
+            .and_then(|row| row.split_once("\",\""))
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .is_some_and(|(field, _)| field.parse::<u32>() == Ok(pid))
+    }) {
+        ProcessState::Alive
+    } else if !text.contains('"') && !text.trim().is_empty() && stderr.is_empty() {
+        ProcessState::Dead
+    } else {
+        ProcessState::Unknown
+    }
+}
+
 pub(crate) fn cleanup(parent: &Path, prefix: &str) {
     cleanup_with(parent, prefix, native_process, |path| {
         std::fs::remove_file(path)
@@ -202,6 +212,7 @@ fn cleanup_with(
         tracing::warn!("Owned temporary cleanup deferred");
         return;
     };
+    let mut pids = HashMap::new();
     for entry in entries {
         let Ok(entry) = entry else {
             continue;
@@ -229,11 +240,8 @@ fn cleanup_with(
         if pid == 0 || pid > i32::MAX as u32 {
             continue;
         }
-        if pid == std::process::id() {
-            if !ACTIVE.lock().is_ok_and(|active| !active.contains(&path)) {
-                continue;
-            }
-        } else if probe(pid) != ProcessState::Dead {
+        let our_pid = pid == std::process::id();
+        if our_pid && !ACTIVE.lock().is_ok_and(|active| !active.contains(&path)) {
             continue;
         }
         let Ok(file) = std::fs::OpenOptions::new()
@@ -246,6 +254,9 @@ fn cleanup_with(
         if file.try_lock().is_err() {
             continue;
         }
+        if !our_pid && *pids.entry(pid).or_insert_with(|| probe(pid)) != ProcessState::Dead {
+            continue;
+        }
         if remove(&path).is_err() {
             tracing::warn!("Owned temporary cleanup deferred");
         }
@@ -253,3 +264,43 @@ fn cleanup_with(
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod tasklist_tests {
+    use super::*;
+
+    #[test]
+    fn parse_tasklist_output_handles_non_utf8_localized_windows_output() {
+        assert!(parse_tasklist_output(42, b"\xc8\xe1\xe3: none\r\n", b"") == ProcessState::Dead);
+        assert!(
+            parse_tasklist_output(42, b"\"\xc8,app.exe\",\"42\",\"Console\"\r\n", b"")
+                == ProcessState::Alive
+        );
+        assert!(parse_tasklist_output(42, b"", b"") == ProcessState::Unknown);
+        assert!(parse_tasklist_output(42, b"failed", b"error") == ProcessState::Unknown);
+    }
+
+    #[test]
+    fn cleanup_with_deduplicates_pid_probes_per_directory_scan() -> io::Result<()> {
+        use std::cell::Cell;
+        let dir = tempfile::tempdir()?;
+        let pid = if std::process::id() == 1 { 2 } else { 1 };
+        for i in 0..5 {
+            std::fs::write(dir.path().join(format!("test-{pid}-{i}.tmp")), b"fixture")?;
+        }
+        let calls = Cell::new(0);
+        cleanup_with(
+            dir.path(),
+            "test-",
+            |seen| {
+                assert_eq!(seen, pid);
+                calls.set(calls.get() + 1);
+                ProcessState::Dead
+            },
+            |path| std::fs::remove_file(path),
+        );
+        assert_eq!(calls.get(), 1);
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
+        Ok(())
+    }
+}

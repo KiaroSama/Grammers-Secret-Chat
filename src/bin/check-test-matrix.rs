@@ -6,17 +6,21 @@ use std::process::ExitCode;
 use serde_json::Map;
 
 mod common;
-use common::{Level, log};
+use common::{Level, diagnostic, log};
 
 const USAGE: &str = "Usage: check-test-matrix RECORDS --expect-legs N LEG [LEG ...] [--debug]\n\nValidates archived Python-baseline JUnit evidence and its declared live-test skips.\nThe current Rust CI matrix uses Cargo tests and does not produce this legacy evidence.";
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
+    common::with_log("check-test-matrix", run)
+}
+
+fn run() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
     let Some(records_arg) = args.next() else {
         log(Level::Error, USAGE);
         return ExitCode::from(2);
     };
-    match records_arg.as_str() {
+    match records_arg.to_str().unwrap_or_default() {
         "--help" | "-h" => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -25,7 +29,7 @@ fn main() -> ExitCode {
             println!("check-test-matrix {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
-        _ if records_arg.starts_with('-') => {
+        _ if records_arg.as_encoded_bytes().starts_with(b"-") => {
             log(
                 Level::Error,
                 "Unrecognized argument; use --help for supported options",
@@ -40,7 +44,7 @@ fn main() -> ExitCode {
     let mut debug = false;
 
     while let Some(arg) = args.next() {
-        match arg.as_str() {
+        match arg.to_str().unwrap_or_default() {
             "--expect-legs" => {
                 if expect_legs.is_some() {
                     log(Level::Error, "--expect-legs must be specified exactly once");
@@ -50,8 +54,8 @@ fn main() -> ExitCode {
                     log(Level::Error, "--expect-legs requires a positive integer");
                     return ExitCode::from(2);
                 };
-                match n_str.parse::<i64>() {
-                    Ok(n) if n > 0 => expect_legs = Some(n),
+                match n_str.to_str().and_then(|value| value.parse::<i64>().ok()) {
+                    Some(n) if n > 0 => expect_legs = Some(n),
                     _ => {
                         log(Level::Error, "--expect-legs must be a positive integer");
                         return ExitCode::from(2);
@@ -59,14 +63,14 @@ fn main() -> ExitCode {
                 }
             }
             "--debug" => debug = true,
-            _ if arg.starts_with('-') => {
+            _ if arg.as_encoded_bytes().starts_with(b"-") || arg.to_str().is_none() => {
                 log(
                     Level::Error,
                     "Unrecognized argument; use --help for supported options",
                 );
                 return ExitCode::from(2);
             }
-            _ => legs.push(arg),
+            leg => legs.push(leg.to_owned()),
         }
     }
 
@@ -114,9 +118,10 @@ fn main() -> ExitCode {
         Ok(())
     })();
     if let Err(err) = collected {
-        log(
+        diagnostic(
             Level::Error,
             format_args!("Matrix evidence could not be read completely: {err}"),
+            "Matrix evidence could not be read completely",
         );
         return ExitCode::FAILURE;
     }
@@ -137,11 +142,15 @@ fn main() -> ExitCode {
                 for line in lines {
                     if let Some(text) = line.as_str() {
                         if let Some(message) = text.strip_prefix("WARNING: ") {
-                            log(Level::Warning, message);
+                            diagnostic(Level::Warning, message, "Matrix evidence warning");
                         } else if let Some(message) = text.strip_prefix("INFO: ") {
-                            log(Level::Info, message);
+                            diagnostic(Level::Info, message, "Checked matrix evidence");
                         } else {
-                            log(Level::Error, text.strip_prefix("ERROR: ").unwrap_or(text));
+                            diagnostic(
+                                Level::Error,
+                                text.strip_prefix("ERROR: ").unwrap_or(text),
+                                "Matrix evidence rejected",
+                            );
                         }
                     }
                 }
@@ -150,9 +159,10 @@ fn main() -> ExitCode {
             ExitCode::from(u8::try_from(code).unwrap_or(1))
         }
         Err(err) => {
-            log(
+            diagnostic(
                 Level::Error,
                 format_args!("Matrix evidence rejected: {err}"),
+                "Matrix evidence rejected",
             );
             ExitCode::from(1)
         }

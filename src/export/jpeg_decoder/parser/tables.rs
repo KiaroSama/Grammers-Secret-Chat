@@ -42,7 +42,7 @@ pub fn parse_dqt<R: Read>(reader: &mut R) -> Result<[Option<[u16; 64]>; 4]> {
             *item = match precision {
                 0 => u16::from(read_u8(reader)?),
                 1 => read_u16_from_be(reader)?,
-                _ => unreachable!(),
+                _ => return Err(Error::Format("invalid class in JPEG table".into())),
             };
         }
 
@@ -117,7 +117,7 @@ pub fn parse_dht<R: Read>(
             1 => {
                 ac_tables[index] = Some(HuffmanTable::new(&counts, &values, HuffmanTableClass::AC)?)
             }
-            _ => unreachable!(),
+            _ => return Err(Error::Format("invalid class in JPEG table".into())),
         }
 
         length -= 17 + size;

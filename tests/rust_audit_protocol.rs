@@ -149,13 +149,13 @@ fn unaligned_download_cannot_replace_existing_file() {
 }
 #[test]
 fn trailing_tl_bytes_are_refused() {
-    let mut bytes = envelope(0, 0, 144, true).body;
+    let mut bytes = std::mem::take(&mut envelope(0, 0, 144, true).body);
     bytes.extend_from_slice(&[0; 4]);
     assert!(kiaro_secret_chat::framing::unwrap(&bytes).is_err());
 }
 #[test]
 fn non_message_inner_constructor_is_refused() {
-    let mut bytes = envelope(0, 0, 144, true).body;
+    let mut bytes = std::mem::take(&mut envelope(0, 0, 144, true).body);
     bytes.truncate(48);
     bytes.extend_from_slice(&kiaro_secret_chat::enums::DecryptedMessageAction::Noop.to_bytes());
     assert!(kiaro_secret_chat::framing::unwrap(&bytes).is_err());

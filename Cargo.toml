@@ -1,6 +1,6 @@
 [package]
 name = "kiaro-secret-chat"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -17,6 +17,7 @@ include = [
     "assets/**",
     "migration/**",
     "build.rs",
+    "rust-toolchain.toml",
     "Cargo.toml",
     "Cargo.lock",
     "README.md",
@@ -46,6 +47,10 @@ default-members = ["."]
 exclude = ["tools/secret-scan"]
 resolver = "3"
 
+[features]
+default = ["desktop-export"]
+desktop-export = []
+
 [lib]
 path = "src/lib.rs"
 
@@ -72,8 +77,7 @@ path = "src/bin/prepare-sdk.rs"
 [dependencies]
 aes = { version = "0.9", features = ["zeroize"] }
 aes-gcm = "0.11.1"
-base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+base64 = "0.23"
 crypto-bigint = { version = "0.7", features = ["alloc", "zeroize"] }
 getrandom = "0.4.3"
 glass_pumpkin = { version = "=2.0.0", features = ["getrandom"] }
@@ -86,10 +90,11 @@ grammers-tl-parser = { version = "=2.0.0", git = "https://codeberg.org/Lonami/gr
 grammers-tl-types = { version = "=0.12.0", git = "https://codeberg.org/Lonami/grammers.git", rev = "11e13a989a754f9cf01a798480a2e20ce9e5b1fd", features = ["impl-serde"] }
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff"] }
-jiff = { version = "1.0.2", default-features = false, features = ["std"] }
-md-5 = "0.11.0"
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tz-system"] }
+md-5 = { version = "0.11.0", features = ["zeroize"] }
 mime_guess = "2"
 mozjpeg = "=0.10.13"
+# Telegram Desktop-compatible thumbnail output requires the JPEG 8 ABI.
 mozjpeg-sys = { version = "=2.2.3", features = ["jpeg80_abi"] }
 num-bigint = "0.5"
 num-traits = "0.2"
@@ -97,10 +102,10 @@ punycode = "0.4"
 quote = "1"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 serde_path_to_error = "=0.1.20"
 sha1 = "0.11.0"
-sha2 = "0.11.1"
+sha2 = "0.11.2"
 stringprep = "0.1"
 subtle = "2.6"
 syn = { version = "2", features = ["full"] }
@@ -118,8 +123,8 @@ libc = "0.2"
 [dev-dependencies]
 proc-macro2 = "1"
 proptest = "1"
-syn = { version = "2", features = ["full", "visit"] }
-tempfile = "3"
+# AST audits use visit; schema generation only needs full.
+syn = { version = "2", features = ["visit"] }
 
 [build-dependencies]
 grammers-tl-gen = { version = "=0.12.0", git = "https://codeberg.org/Lonami/grammers.git", rev = "11e13a989a754f9cf01a798480a2e20ce9e5b1fd" }

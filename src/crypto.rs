@@ -1,4 +1,4 @@
-//! MTProto 2.0 framing with grammers' public AES-IGE primitive.
+//! MTProto 2.0 framing using the crate's pure-Rust AES-IGE implementation.
 use crate::aes_ige::{ige_decrypt, ige_encrypt};
 use crate::error::{Error, Result};
 use sha1::Sha1;
@@ -74,11 +74,11 @@ pub fn derive_keys(
     let mut a = Sha256::new();
     a.update(msg_key);
     a.update(&shared_key.0[x..x + 36]);
-    let a = a.finalize();
+    let a = Zeroizing::new(<[u8; 32]>::from(a.finalize()));
     let mut b = Sha256::new();
     b.update(&shared_key.0[x + 40..x + 76]);
     b.update(msg_key);
-    let b = b.finalize();
+    let b = Zeroizing::new(<[u8; 32]>::from(b.finalize()));
     let mut key = [0; 32];
     let mut iv = [0; 32];
     key[..8].copy_from_slice(&a[..8]);

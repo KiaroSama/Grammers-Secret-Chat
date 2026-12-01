@@ -1,5 +1,7 @@
 # Design note: storage cost, a slimmer retained record, and a SQLite backend
 
+Historical Python-era measurements. See the [Rust architecture](../architecture.md) and [storage contract](../../src/storage.rs) for current behavior.
+
 Design spike, 2026-09-29. Measured first; the build is a follow-up feature.
 
 ## What was measured

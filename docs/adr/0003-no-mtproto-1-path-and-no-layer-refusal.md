@@ -24,3 +24,7 @@ not change if the refusal is ever wired.
 - A peer stuck below layer 73 sees its messages refused one by one rather than a single
   named refusal; the README states this.
 - `LayerUnsupported` is documented as not raised today.
+
+## Rust implementation note
+
+[Rust framing](../../src/crypto.rs) still has no MTProto 1.0 fallback. The [explicit layer check](../../src/protocol/helpers.rs) reports `LayerUnsupported` below 73; the receive path does not call that check for every frame.

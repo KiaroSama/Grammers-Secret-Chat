@@ -133,7 +133,9 @@ impl FrameInfo {
 }
 
 fn read_length<R: Read>(reader: &mut R, marker: Marker) -> Result<usize> {
-    assert!(marker.has_length());
+    if !marker.has_length() {
+        return Err(Error::Format("unexpected marker without a length".into()));
+    }
 
     // length is including itself.
     let length = usize::from(read_u16_from_be(reader)?);
@@ -161,29 +163,28 @@ fn skip_bytes<R: Read>(reader: &mut R, length: usize) -> Result<()> {
 
 // Section B.2.2
 pub fn parse_sof<R: Read>(reader: &mut R, marker: Marker) -> Result<FrameInfo> {
-    let length = read_length(reader, marker)?;
-
-    if length <= 6 {
-        return Err(Error::Format("invalid length in SOF".to_owned()));
-    }
-
     let is_baseline = marker == SOF(0);
     let is_differential = match marker {
         SOF(0..=3) | SOF(9..=11) => false,
         SOF(5..=7) | SOF(13..=15) => true,
-        _ => panic!(),
+        _ => return Err(Error::Format("unexpected marker in SOF".into())),
     };
     let coding_process = match marker {
         SOF(0) | SOF(1) | SOF(5) | SOF(9) | SOF(13) => CodingProcess::DctSequential,
         SOF(2) | SOF(6) | SOF(10) | SOF(14) => CodingProcess::DctProgressive,
         SOF(3) | SOF(7) | SOF(11) | SOF(15) => CodingProcess::Lossless,
-        _ => panic!(),
+        _ => return Err(Error::Format("unexpected marker in SOF".into())),
     };
     let entropy_coding = match marker {
         SOF(0..=3) | SOF(5..=7) => EntropyCoding::Huffman,
         SOF(9..=11) | SOF(13..=15) => EntropyCoding::Arithmetic,
-        _ => panic!(),
+        _ => return Err(Error::Format("unexpected marker in SOF".into())),
     };
+
+    let length = read_length(reader, marker)?;
+    if length <= 6 {
+        return Err(Error::Format("invalid length in SOF".into()));
+    }
 
     let precision = read_u8(reader)?;
 

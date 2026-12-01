@@ -44,7 +44,7 @@ fn bodies(c: &Chat, start: i32, end: i32) -> Vec<Vec<u8>> {
     sequence::answer_resend(c, start, end)
         .unwrap()
         .into_iter()
-        .map(|m| m.body)
+        .map(|mut m| std::mem::take(&mut m.body))
         .collect()
 }
 #[test]
@@ -159,7 +159,8 @@ fn exact_retention_survives_file_backend_reconstruction() {
             p.send_message(7, text.into(), None, None)
                 .unwrap()
                 .outgoing
-                .frame,
+                .frame
+                .clone(),
         );
     }
     p.stop().unwrap();

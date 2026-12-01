@@ -6,10 +6,7 @@ use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
-use super::{
-    AcceptedMessage, DECRYPTED_MESSAGE_73_ID, MIN_PADDING_LEN, SHARED_KEY_LEN,
-    WRAPPER_CONSTRUCTOR_ID,
-};
+use super::{DECRYPTED_MESSAGE_73_ID, MIN_PADDING_LEN, SHARED_KEY_LEN, WRAPPER_CONSTRUCTOR_ID};
 use crate::errors::SecretChatError;
 
 pub fn generate_secret_bytes() -> Result<[u8; SHARED_KEY_LEN], SecretChatError> {
@@ -463,51 +460,6 @@ pub(super) fn constructor_name(id: u64) -> String {
         0xaa48_327d => "DecryptedMessageService8".to_owned(),
         _ => "DecryptedMessage".to_owned(),
     }
-}
-
-pub(super) fn sequence_span(value: &Value) -> Option<(i64, i64)> {
-    Some((value.get(0)?.as_i64()?, value.get(1)?.as_i64()?))
-}
-
-pub(super) fn accepted_record(
-    record: &Value,
-    chat_id: i64,
-) -> Result<AcceptedMessage, SecretChatError> {
-    let rejected = |reason| SecretChatError::MessageRejected {
-        chat_id: Some(chat_id),
-        reason,
-    };
-    let body = record["body"]
-        .as_str()
-        .ok_or_else(|| rejected("missing recovered message body".into()))?;
-    let decoded = crate::ported::schema_secret_tl::decode_object(
-        body.to_owned(),
-        "DecryptedMessageLayer".into(),
-        0,
-    )
-    .map_err(|err| rejected(sanitize_error_reason(&err)))?;
-    let fields = &decoded["object"]["fields"];
-    let number = |name| {
-        fields[name]
-            .as_i64()
-            .ok_or_else(|| rejected("invalid recovered message counter".into()))
-    };
-    let inner = &fields["message"];
-    let encoded = crate::ported::schema_secret_tl::encode_object(inner.clone())
-        .map_err(|err| rejected(sanitize_error_reason(&err)))?;
-    Ok(AcceptedMessage {
-        layer: number("layer")?,
-        in_seq_no: number("in_seq_no")?,
-        out_seq_no: number("out_seq_no")?,
-        message_type: constructor_name(inner["id"].as_u64().unwrap_or(0)),
-        text: inner["fields"]["message"].as_str().map(str::to_owned),
-        raw_inner_bytes: hex::decode(encoded)
-            .map_err(|_| rejected("invalid recovered message encoding".into()))?,
-        random_id: inner["fields"]["random_id"]
-            .as_i64()
-            .ok_or_else(|| rejected("missing recovered random identifier".into()))?,
-        action: inner["fields"].get("action").cloned(),
-    })
 }
 
 pub(super) fn sanitize_error_reason(raw: &str) -> String {

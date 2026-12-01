@@ -1,10 +1,10 @@
 # Bounded custody mode
 
-`Grammers Secret Chat` implements bounded custody through [custody.rs](../src/custody.rs) (`CustodyRecord`, `CustodyStore`, `CustodyLimits`) and [runtime_modes/mod.rs](../src/runtime_modes/mod.rs) (`BoundedSecretChatManager`).
+`Grammers Secret Chat` implements bounded custody through [custody/mod.rs](../src/custody/mod.rs) (`CustodyRecord`, `CustodyStore`, `StoreCustodyLimits`) and [runtime_modes/mod.rs](../src/runtime_modes/mod.rs) (`BoundedSecretChatManager`).
 
 ## Data model and limits
 
-`CustodyLimits` bounds retained message count and aggregate bytes:
+`StoreCustodyLimits` bounds the retained count and total bytes in `CustodyStore`. The separate `CustodyLimits` type applies to `CustodyStorage` and sets message count, byte count, and maximum age.
 
 | Field | Default | Hard ceiling |
 | --- | ---: | ---: |

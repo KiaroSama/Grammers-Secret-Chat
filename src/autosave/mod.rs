@@ -1,4 +1,5 @@
-//! Plaintext saved copies. Protocol deletion does not silently delete an archive.
+//! Local saved copies. Protocol deletion does not silently delete an archive.
+mod encrypted;
 mod plain;
 mod store;
 mod store_v4;

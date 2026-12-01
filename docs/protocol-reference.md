@@ -183,7 +183,7 @@ if (pfs_state_.state == PfsState::Empty &&
      pfs_state_.last_timestamp + 60 * 60 * 24 * 7 < Time::now()) &&
     pfs_state_.other_auth_key.empty()) { request_new_key(); }
 ```
-100 messages on the shared message counter, or 7 days wall-clock — and only when no exchange is running and no previous key is still retained. "you should never initiate a new instance of the re-keying protocol if an uncompleted instance exists, initiated by either party."
+The message threshold is strictly more than 100 messages, counting both directions under the current key. The time threshold is strictly more than seven days. The ported runtime requires at least one message encrypted locally under the current key before either trigger can start an exchange. A new exchange waits until no exchange is in progress and the previous key is no longer retained.
 
 ### §4.2 `decryptedMessageActionRequestKey` — A
 `decryptedMessageActionRequestKey#f3c9611b exchange_id:long g_a:bytes = DecryptedMessageAction;`. "exchange_id is a random number identifying this instance of the Re-Keying Protocol for both parties". "Note that the same Diffie--Hellman parameters (p,g) as for the initial Diffie--Hellman key exchange in this secret chat are used. They do not need to be re-transmitted explicitly." `a` is subject to "the same limitations as for the initial Diffie-Hellman key exchange" — the §1.2 checks apply in full.
@@ -286,13 +286,13 @@ The oracle is stricter in both directions, and these two facts settle the design
 
 **What a client MUST do when the peer announces a lower layer:** clamp its own outgoing layer to the peer's (§7.4) so the peer can parse it; never lower its own floor below 73; never lower `his_layer` once raised (§7.2); never downgrade its own encryption — a peer that has ever claimed 73+ may not be served MTProto 1.0, and this project does not implement MTProto 1.0 at all (Principle II). The opposite direction is also required: "If the message layer is greater than the one supported by the client, the user must be notified that the client version is out of date and prompted to update."
 
-## §8. Gap analysis against `painor/Grammers-Secret-Chat`
-Source read: `https://github.com/painor/Grammers-Secret-Chat/archive/refs/heads/master.zip`, unpacked read-only into a scratch directory, 2026-09-19. Version `0.2.4`, MIT, **no tests, no CI**. Line references below are `kiaro_secret_chat/secret_methods.py` unless another file is named.
+## §8. Gap analysis against `painor/telethon-secret-chat`
+Source read: `https://github.com/painor/telethon-secret-chat/archive/refs/heads/master.zip`, unpacked read-only into a scratch directory, 2026-09-19. Version `0.2.4`, MIT, **no tests, no CI**. Line references below are `telethon_secret_chat/secret_methods.py` unless another file is named.
 
 ### §8.0 Confirmed measurements
 The coordinator's figures reproduce exactly: `secret_sechma/secretTL.py` 2294 (generated), `secret_methods.py` 664, `storage/` 275 (`sqlite.py` 134 + `abstract.py` 85 + `memory.py` 56 + `__init__.py` 0), `secret_chat_manager.py` 95, `secret_sechma/__init__.py` 84, `setup.py` 36, `__init__.py` 7, `version.py` 3 — **3458 total**.
 
-**One correction.** "Exactly two grammers internals" undercounts. There are **four** private attributes plus one mutated global: (1) `client._log`, `secret_chat_manager.py:43`; (2) `client._parse_message_text`, `:440`; (3) `MTProtoState._calc_key`, `:405, 583` — a private static method on `grammers.network.mtprotostate.MTProtoState`, and it is **the entire MTProto 2.0 KDF** (§2.4), the highest-risk dependency in the package, whose disappearance would surface as a decryption error rather than an import error only because `handle_encrypted_update` swallows it into the MTProto 1.0 fallback (§8.2); (4) `SQLiteSession._conn`, `secret_chat_manager.py:39`; and (5) `grammers.tl.alltlobjects.tlobjects` is mutated process-wide by `patch_tlobjects()` (`secret_chat_manager.py:21-22`) to register the E2E constructors — not underscore-private, but a global side effect with the same compatibility risk. The constitution requires all five in one list with a test that fails when any disappears.
+The historical package depended on four private Telethon attributes: `client._log` (`secret_chat_manager.py:43`), `client._parse_message_text` (`:440`), `telethon.network.mtprotostate.MTProtoState._calc_key` (`secret_methods.py:405, 583`), and `SQLiteSession._conn` (`secret_chat_manager.py:39`). `MTProtoState._calc_key` supplied the MTProto 2.0 KDF (§2.4); `handle_encrypted_update` sent its failures through the MTProto 1.0 fallback (§8.2). A fifth dependency, `telethon.tl.alltlobjects.tlobjects`, is a process-wide registry that `patch_tlobjects()` modified to register E2E constructors (`secret_chat_manager.py:21-22`). The constitution requires a compatibility test for all five dependencies.
 
 ### §8.1 Chat establishment (§1)
 

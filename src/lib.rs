@@ -5,6 +5,33 @@
 //! pre-ack ingress, bounded/transient/strong managers, encrypted media,
 //! auto-save, Desktop-compatible rich archive export, and offline binding
 //! migration.
+//!
+//! # Use your existing grammers client
+//!
+//! Keep your signed-in client and its sender pool. Pass each Telegram update
+//! from your existing update loop to the manager in arrival order.
+//!
+//! ```no_run
+//! use kiaro_secret_chat::{
+//!     error::Result, grammers_client::Client, grammers_tl_types::enums::Update,
+//!     manager::{Options, SecretChatManager}, storage::MemoryStorage,
+//!     transport::GrammersTransport,
+//! };
+//!
+//! async fn run(client: Client, mut updates: tokio::sync::mpsc::Receiver<Update>) -> Result<()> {
+//!     let manager = SecretChatManager::verified(
+//!         GrammersTransport::new(client), MemoryStorage::default(), Options::default(),
+//!     ).await?;
+//!     manager.start().await?;
+//!     while let Some(update) = updates.recv().await {
+//!         manager.handle_update(&update).await;
+//!     }
+//!     manager.stop().await
+//! }
+//! ```
+//!
+//! `MemoryStorage` loses state on restart. Use an explicit file backend to
+//! resume chats across process restarts.
 
 #![forbid(unsafe_code)]
 
@@ -31,11 +58,14 @@ pub mod chat;
 pub mod crypto;
 pub mod custody;
 pub mod dh;
+mod encrypted_store;
 pub mod entities;
 pub mod error;
 pub mod errors;
 pub mod establishment;
+#[cfg(feature = "desktop-export")]
 pub mod export;
+#[cfg(feature = "desktop-export")]
 pub mod export_archive;
 pub mod files;
 pub mod framing;

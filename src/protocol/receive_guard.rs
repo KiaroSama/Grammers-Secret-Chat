@@ -1,4 +1,4 @@
-use serde_json::Value;
+use crate::enums::DecryptedMessageAction;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -78,7 +78,7 @@ impl SecretChat {
         sequence: i64,
         fingerprint: i64,
         key_slot: usize,
-        action: Option<&Value>,
+        action: Option<&DecryptedMessageAction>,
     ) -> Result<Option<i64>, SecretChatError> {
         let rejected = |reason: &str| SecretChatError::MessageRejected {
             chat_id: Some(self.chat_id()),
@@ -92,30 +92,26 @@ impl SecretChat {
             tighten(sequence);
         }
 
-        if let Some(commit) = action.filter(|action| action["id"] == 0xec2e0b9b_u32) {
-            let exchange = commit["fields"]["exchange_id"].as_i64();
+        if let Some(DecryptedMessageAction::CommitKey(commit)) = action {
+            let exchange = Some(commit.exchange_id);
             let pending_exchange = self
                 .rekey
                 .exchange
                 .filter(|_| self.rekey.role == Some(ExchangeRole::Accepted));
-            let (expected_key, preceding_slot) =
-                if exchange.is_some() && exchange == pending_exchange {
-                    (self.rekey.pending.as_ref(), 0)
-                } else if exchange.is_some() && exchange == self.rekey.accepted_exchange {
-                    (self.active_key.as_ref(), 2)
-                } else {
-                    (None, 0)
-                };
+            let (expected_key, preceding_slot) = if exchange == pending_exchange {
+                (self.rekey.pending.as_ref(), 0)
+            } else if exchange == self.rekey.accepted_exchange {
+                (self.active_key.as_ref(), 2)
+            } else {
+                (None, 0)
+            };
             if let Some(key) = expected_key {
                 if key_slot != preceding_slot {
                     return Err(rejected(
                         "the rekey commitment must use the preceding shared key",
                     ));
                 }
-                let claimed = commit["fields"]["key_fingerprint"]
-                    .as_i64()
-                    .ok_or_else(|| rejected("invalid rekey commitment fingerprint"))?;
-                verify_dh_fingerprint(self.chat_id(), &key.0, claimed)
+                verify_dh_fingerprint(self.chat_id(), &key.0, commit.key_fingerprint)
                     .map_err(|_| rejected("rekey commitment failed its fingerprint check"))?;
                 // A delayed commitment can place the switch before the first new-key arrival.
                 tighten(sequence + 1);

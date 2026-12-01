@@ -486,6 +486,20 @@ pub fn encode_object(constructor: Value) -> Outcome<String> {
     Ok(hex_encode(&raw))
 }
 
+/// Render the existing public action shape directly from bounded TL bytes.
+pub(crate) fn decode_action(raw: &[u8]) -> crate::error::Result<Value> {
+    const FAMILY: &str = "DecryptedMessageAction";
+    crate::wire::validate(raw, FAMILY)?;
+    let mut reader = Reader { raw, position: 0 };
+    let object = reader
+        .object(FAMILY, 0)
+        .map_err(|_| crate::error::Error::InnerMessageRejected)?;
+    if reader.position != raw.len() {
+        return Err(crate::error::Error::InnerMessageRejected);
+    }
+    Ok(object)
+}
+
 pub fn decode_object(raw: String, expected: String, depth: i64) -> Outcome<Value> {
     if depth < 0 {
         return Err("ValueError: invalid initial nesting depth".into());

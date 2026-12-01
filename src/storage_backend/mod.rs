@@ -23,6 +23,14 @@ const PROTECTED_MAGIC: &[u8; 8] = b"KSCPRO01";
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 
+fn is_all_zero_key(key: &[u8; 256]) -> bool {
+    keys_equal(key, &[0; 256])
+}
+
+fn keys_equal(left: &[u8], right: &[u8]) -> bool {
+    bool::from(left.ct_eq(right))
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ZeroizeOnDrop)]
 #[serde(deny_unknown_fields)]
 pub struct PersistedOutboxEntry {
@@ -216,7 +224,7 @@ impl PersistedChatRecord {
 
     pub(crate) fn validate(&self) -> Result<()> {
         let invalid = || corrupt("invalid secret-chat checkpoint");
-        if self.chat_id <= 0
+        if self.chat_id == 0
             || self.peer_user_id <= 0
             || self.ttl < 0
             || self.in_seq_no < 0
@@ -231,7 +239,7 @@ impl PersistedChatRecord {
             return if self.state == ChatState::Closed
                 && self.rekey_state == KeyLifecycleState::Zeroized
                 && self.key_fingerprint == 0
-                && self.auth_key == [0; 256]
+                && is_all_zero_key(&self.auth_key)
                 && self.previous_auth_key.is_none()
                 && self.previous_key_max_in_seq.is_none()
                 && self.protocol.is_none()
@@ -252,7 +260,7 @@ impl PersistedChatRecord {
             _ => return Err(invalid()),
         };
         if self.state != ChatState::Ready
-            || self.auth_key == [0; 256]
+            || is_all_zero_key(&self.auth_key)
             || key_fingerprint(&self.auth_key)? != self.key_fingerprint
             || fingerprint != self.key_fingerprint
             || self.previous_key_max_in_seq.is_some_and(|seq| {
@@ -266,7 +274,7 @@ impl PersistedChatRecord {
             || self
                 .previous_auth_key
                 .as_ref()
-                .is_some_and(|key| key == &[0; 256] || key == &self.auth_key)
+                .is_some_and(|key| is_all_zero_key(key) || keys_equal(key, &self.auth_key))
             || self.pending_outbox.len() != self.outbox.len()
         {
             return Err(invalid());
@@ -279,9 +287,15 @@ impl PersistedChatRecord {
                 || rt.negotiated_layer != i64::from(self.layer)
                 || rt.in_seq_no != i64::from(self.in_seq_no)
                 || rt.out_seq_no != i64::from(self.out_seq_no)
-                || rt.active_key.as_deref() != Some(self.auth_key.as_slice())
-                || rt.previous_key.as_deref()
-                    != self.previous_auth_key.as_ref().map(|key| key.as_slice())
+                || rt
+                    .active_key
+                    .as_deref()
+                    .is_none_or(|key| !keys_equal(key, &self.auth_key))
+                || match (rt.previous_key.as_deref(), &self.previous_auth_key) {
+                    (Some(runtime_key), Some(record_key)) => !keys_equal(runtime_key, record_key),
+                    (None, None) => false,
+                    _ => true,
+                }
                 || rt.incoming_key_cutover != cutoff
                 || rt.messages != self.received_since_rekey
                 || rt.outgoing != self.sent_since_rekey
@@ -386,7 +400,7 @@ impl PersistedStoreSnapshot {
             }
             record.validate()?;
         }
-        if self.suspended_transient_chats.iter().any(|&id| id <= 0) {
+        if self.suspended_transient_chats.contains(&0) {
             return Err(corrupt(
                 "secret-chat store contains an invalid transient identity",
             ));
@@ -511,7 +525,7 @@ fn delete_record(state: &mut PersistedStoreSnapshot, id: i32) -> bool {
 }
 
 fn suspend_record(state: &mut PersistedStoreSnapshot, id: i32) -> Result<bool> {
-    if id <= 0 || state.chats.contains_key(&id) {
+    if id == 0 || state.chats.contains_key(&id) {
         return Err(corrupt(
             "invalid or already persisted transient chat identity",
         ));
@@ -534,7 +548,7 @@ fn validate_binding(binding: &str) -> Result<()> {
 }
 
 pub(crate) fn unix_now() -> i64 {
-    chrono::Utc::now().timestamp()
+    jiff::Timestamp::now().as_second()
 }
 
 pub(crate) fn corrupt(reason: &'static str) -> SecretChatError {

@@ -1,16 +1,39 @@
+use super::encrypted::EncryptedRecords;
 use crate::{
     error::{Error, Result},
     media::{MediaReference, SourceReader},
+    storage_file::{MAX_STORE_BYTES, no_follow_options, open_regular_read},
 };
+mod encrypted_config;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    fs::{self, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
+    fs,
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, Weak},
 };
+use zeroize::Zeroizing;
+fn read_private_bounded(path: &Path, max_bytes: usize) -> Result<Option<Vec<u8>>> {
+    let file = match open_regular_read(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(Error::Storage),
+    };
+    if file.metadata().map_err(|_| Error::Storage)?.len() > max_bytes as u64 {
+        return Err(Error::Capacity);
+    }
+    let mut bytes = Vec::new();
+    file.take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::Storage)?;
+    if bytes.len() > max_bytes {
+        return Err(Error::Capacity);
+    }
+    Ok(Some(bytes))
+}
+
 #[derive(Default)]
 struct ArchiveChat {
     generation: u64,
@@ -84,8 +107,26 @@ pub struct PendingFile {
 pub struct AutoSave {
     folder: Option<PathBuf>,
     saved_in: Option<PathBuf>,
+    encrypted: Option<Arc<EncryptedRecords>>,
 }
 impl AutoSave {
+    fn with_recording(&self, enabled: bool) -> (Self, Value) {
+        let mut next = self.clone();
+        next.folder = if enabled { next.saved_in.clone() } else { None };
+        let mut setting =
+            json!({"folder":next.saved_in.as_ref().and_then(|p|p.to_str()),"on":enabled});
+        if next.encrypted.is_some() {
+            setting["encrypted"] = Value::Bool(true);
+        }
+        (next, setting)
+    }
+
+    fn check_root(&self, root: &Path) -> Result<()> {
+        match &self.encrypted {
+            Some(store) => store.ensure_owner(),
+            None => EncryptedRecords::refuse_plaintext(root),
+        }
+    }
     /// Resolve paths when settings are installed; changing cwd cannot redirect a copy.
     pub fn load(setting: Option<Value>, default: Option<&Path>) -> Result<(Self, Option<Value>)> {
         if let Some(setting) = setting {
@@ -102,7 +143,20 @@ impl AutoSave {
                 _ => return Err(Error::InvalidState),
             };
             let folder = if on { saved_in.clone() } else { None };
-            Ok((Self { folder, saved_in }, None))
+            if object.get("encrypted").is_some() {
+                return Err(Error::Authorization);
+            }
+            if let Some(path) = &saved_in {
+                EncryptedRecords::refuse_plaintext(path)?;
+            }
+            Ok((
+                Self {
+                    folder,
+                    saved_in,
+                    encrypted: None,
+                },
+                None,
+            ))
         } else if let Some(path) = default {
             let path = std::path::absolute(path).map_err(|_| Error::Storage)?;
             let setting = json!({"folder":path.to_str().ok_or(Error::Storage)?,"on":true});
@@ -110,6 +164,7 @@ impl AutoSave {
                 Self {
                     folder: Some(path.clone()),
                     saved_in: Some(path),
+                    encrypted: None,
                 },
                 Some(setting),
             ))
@@ -126,26 +181,30 @@ impl AutoSave {
     pub fn enabled(folder: &Path) -> Result<(Self, Value)> {
         let path = std::path::absolute(folder).map_err(|_| Error::Storage)?;
         let setting = json!({"folder":path.to_str().ok_or(Error::Storage)?,"on":true});
+        EncryptedRecords::refuse_plaintext(&path)?;
         Ok((
             Self {
                 folder: Some(path.clone()),
                 saved_in: Some(path),
+                encrypted: None,
             },
             setting,
         ))
     }
     pub fn disabled(&self) -> (Self, Value) {
-        (
-            Self {
-                folder: None,
-                saved_in: self.saved_in.clone(),
-            },
-            json!({"folder":self.saved_in.as_ref().and_then(|p|p.to_str()),"on":false}),
-        )
+        self.with_recording(false)
     }
     fn chat_dir(&self, id: i32) -> Result<PathBuf> {
         let root = self.folder.as_ref().ok_or(Error::Storage)?;
+        self.check_root(root)?;
         let directory = root.join(id.to_string());
+        if self.encrypted.is_some() {
+            match fs::symlink_metadata(&directory) {
+                Ok(meta) if meta.file_type().is_dir() => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                _ => return Err(Error::Storage),
+            }
+        }
         fs::create_dir_all(&directory).map_err(|_| Error::Storage)?;
         restrict_directory(&directory)?;
         Ok(directory)
@@ -166,23 +225,33 @@ impl AutoSave {
         self.append_unlocked(&directory, record)
     }
     fn append_unlocked(&self, directory: &Path, record: &Value) -> Result<()> {
+        if let Some(store) = &self.encrypted {
+            return store.append(directory, record);
+        }
         let path = directory.join("messages.jsonl");
-        let mut options = OpenOptions::new();
+        let mut options = no_follow_options();
         options.read(true).write(true).create(true).truncate(false);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            options
-                .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+            options.mode(0o600);
         }
         let mut file = options.open(path).map_err(|_| Error::Storage)?;
+        if !file.metadata().map_err(|_| Error::Storage)?.is_file() {
+            return Err(Error::Storage);
+        }
         let mut encoded = serde_json::to_vec(record).map_err(|_| Error::Storage)?;
         encoded.push(b'\n');
         file.lock().map_err(|_| Error::Storage)?;
         let result = (|| {
+            if file.metadata().map_err(|_| Error::Storage)?.len() >= MAX_STORE_BYTES as u64 {
+                return Err(Error::Capacity);
+            }
             recover_tail(&mut file)?;
             let original = file.metadata().map_err(|_| Error::Storage)?.len();
+            if original.saturating_add(encoded.len() as u64) > MAX_STORE_BYTES as u64 {
+                return Err(Error::Capacity);
+            }
             file.seek(SeekFrom::End(0)).map_err(|_| Error::Storage)?;
             let append = file.write_all(&encoded).and_then(|()| file.sync_all());
             if append.is_err() {
@@ -200,17 +269,33 @@ impl AutoSave {
         };
         let lock = chat_lock(folder, id)?;
         let _guard = lock.lock().map_err(|_| Error::Storage)?;
-        let path = folder.join(id.to_string()).join("messages.jsonl");
-        let bytes = match fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(_) => return Err(Error::Storage),
+        self.check_root(folder)?;
+        let directory = folder.join(id.to_string());
+        let bytes = if let Some(store) = &self.encrypted {
+            store.read_log(&directory)?
+        } else {
+            read_private_bounded(&directory.join("messages.jsonl"), MAX_STORE_BYTES)?
+                .map(Zeroizing::new)
+        };
+        let Some(bytes) = bytes else {
+            return Ok(Vec::new());
         };
         let mut records: Vec<Value> = Vec::new();
         let mut indexes: BTreeMap<String, usize> = BTreeMap::new();
-        for line in bytes.split(|byte| *byte == b'\n') {
-            let Ok(record) = serde_json::from_slice::<Value>(line) else {
+        let mut lines = bytes.split(|byte| *byte == b'\n').peekable();
+        while let Some(line) = lines.next() {
+            if line.iter().all(u8::is_ascii_whitespace) {
                 continue;
+            }
+            let record = match serde_json::from_slice::<Value>(line) {
+                Ok(record) => record,
+                // A crash may interrupt the last record before its newline is written.
+                Err(error)
+                    if self.encrypted.is_none() && error.is_eof() && lines.peek().is_none() =>
+                {
+                    break;
+                }
+                Err(_) => return Err(Error::InvalidState),
             };
             let Some(id) = record.get("id") else { continue };
             let identity = serde_json::to_string(id).map_err(|_| Error::InvalidState)?;
@@ -239,6 +324,7 @@ impl AutoSave {
     }
     pub fn delete(&self, id: i32) -> Result<()> {
         if let Some(folder) = &self.saved_in {
+            self.check_root(folder)?;
             let lock = chat_lock(folder, id)?;
             let mut guard = lock.lock().map_err(|_| Error::Storage)?;
             guard.generation = guard.generation.checked_add(1).ok_or(Error::Capacity)?;
@@ -295,22 +381,33 @@ impl AutoSave {
         self.pending_unlocked(id)
     }
     fn pending_unlocked(&self, id: i32) -> Result<BTreeMap<String, PendingFile>> {
-        let path = self.chat_dir(id)?.join("pending.json");
-        match fs::read(path) {
-            Ok(bytes) => crate::storage::strict::unique_map_from_slice::<i64, PendingFile>(&bytes)
-                .map(|entries| {
-                    entries
-                        .into_iter()
-                        .map(|(id, record)| (id.to_string(), record))
-                        .collect()
-                })
-                .map_err(|_| Error::InvalidState),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-            Err(_) => Err(Error::Storage),
+        let directory = self.chat_dir(id)?;
+        let bytes = if let Some(store) = &self.encrypted {
+            store.read_pending(&directory)?
+        } else {
+            read_private_bounded(&directory.join("pending.json"), MAX_STORE_BYTES)?
+                .map(Zeroizing::new)
+        };
+        match bytes {
+            Some(bytes) => {
+                crate::storage::strict::unique_map_from_slice::<i64, PendingFile>(&bytes)
+                    .map(|entries| {
+                        entries
+                            .into_iter()
+                            .map(|(id, record)| (id.to_string(), record))
+                            .collect()
+                    })
+                    .map_err(|_| Error::InvalidState)
+            }
+            None => Ok(BTreeMap::new()),
         }
     }
     fn write_pending(&self, id: i32, owed: &BTreeMap<String, PendingFile>) -> Result<()> {
         let directory = self.chat_dir(id)?;
+        if let Some(store) = &self.encrypted {
+            let bytes = Zeroizing::new(serde_json::to_vec(owed).map_err(|_| Error::Storage)?);
+            return store.write_pending(&directory, &bytes);
+        }
         let path = directory.join("pending.json");
         if owed.is_empty() {
             match fs::remove_file(path) {
@@ -323,6 +420,9 @@ impl AutoSave {
         crate::temporary::cleanup(&directory, ".saved-pending-");
         let mut temporary = crate::temporary::create(&directory, ".saved-pending-")?;
         let bytes = serde_json::to_vec(owed).map_err(|_| Error::Storage)?;
+        if bytes.len() > MAX_STORE_BYTES {
+            return Err(Error::Capacity);
+        }
         temporary
             .write_all(&bytes)
             .and_then(|()| temporary.as_file().sync_all())
@@ -468,7 +568,8 @@ fn recover_tail(file: &mut std::fs::File) -> Result<()> {
     ) {
         Ok(_) => true,
         Err(error) if error.is_io() => return Err(Error::Storage),
-        Err(_) => false,
+        Err(error) if error.is_eof() => false,
+        Err(_) => return Err(Error::InvalidState),
     };
     if complete {
         file.seek(SeekFrom::End(0)).map_err(|_| Error::Storage)?;

@@ -15,7 +15,11 @@ impl<R: Read> Decoder<R> {
     ) -> Result<(Option<Marker>, Vec<Vec<u16>>)> {
         let ncomp = scan.component_indices.len();
         let npixel = frame.image_size.height as usize * frame.image_size.width as usize;
-        assert!(ncomp <= MAX_COMPONENTS);
+        if ncomp > MAX_COMPONENTS {
+            return Err(Error::Format(
+                "invalid lossless JPEG component count".into(),
+            ));
+        }
         let mut results = vec![vec![0u16; npixel]; ncomp];
 
         let components: Vec<Component> = scan

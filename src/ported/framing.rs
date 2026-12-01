@@ -13,8 +13,8 @@ use std::fmt::Write;
 
 const WRAPPER: u64 = 0x1be31789;
 const INITIAL_REMOTE_LAYER: i64 = 46;
-const MIN_LAYER: i64 = 73;
-const MAX_LAYER: i64 = 144;
+const MIN_LAYER: i64 = crate::framing::MIN_LAYER as i64;
+const MAX_LAYER: i64 = crate::framing::MAX_LAYER as i64;
 const RANDOM_BYTES_LENGTH: usize = 31;
 
 fn encode_hex(bytes: &[u8]) -> String {

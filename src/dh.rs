@@ -3,6 +3,10 @@ use crate::{
     crypto::{SharedKey, random_bytes},
     error::{DhFailure, Error, Result},
 };
+use crypto_bigint::{
+    BoxedUint, Odd, U2048,
+    modular::{BoxedMontyForm, BoxedMontyParams},
+};
 use num_bigint::{BigInt, BigUint};
 use num_traits::{One, ToPrimitive};
 use zeroize::Zeroizing;
@@ -11,6 +15,7 @@ use zeroize::Zeroizing;
 pub struct DhConfig {
     g: u32,
     prime: BigUint,
+    monty: BoxedMontyParams,
 }
 type GoodParameters = std::sync::Mutex<Vec<(u32, Vec<u8>)>>;
 impl DhConfig {
@@ -36,28 +41,29 @@ impl DhConfig {
         static GOOD: std::sync::OnceLock<GoodParameters> = std::sync::OnceLock::new();
         let cache = GOOD.get_or_init(|| std::sync::Mutex::new(Vec::new()));
         let bytes = prime.to_bytes_be();
-        if cache
+        let modulus = BoxedUint::from_be_slice(&bytes, 2048)
+            .map_err(|_| Error::DhFailure(DhFailure::Length))?;
+        let modulus =
+            Option::from(Odd::new(modulus)).ok_or(Error::DhFailure(DhFailure::UnsafePrime))?;
+        let cached = cache
             .lock()
             .map_err(|_| Error::DhParameters)?
             .iter()
-            .any(|(known_g, known)| *known_g == g && *known == bytes)
-        {
-            return Ok(Self {
-                g,
-                prime: prime.clone(),
-            });
+            .any(|(known_g, known)| *known_g == g && *known == bytes);
+        if !cached {
+            if !grammers_crypto::check_dh_prime(prime, g as i32).map_err(|_| Error::Randomness)? {
+                return Err(Error::DhFailure(DhFailure::UnsafePrime));
+            }
+            let mut good = cache.lock().map_err(|_| Error::DhParameters)?;
+            if good.len() >= 8 {
+                good.remove(0);
+            }
+            good.push((g, bytes));
         }
-        if !grammers_crypto::check_dh_prime(prime, g as i32).map_err(|_| Error::Randomness)? {
-            return Err(Error::DhFailure(DhFailure::UnsafePrime));
-        }
-        let mut good = cache.lock().map_err(|_| Error::DhParameters)?;
-        if good.len() >= 8 {
-            good.remove(0);
-        }
-        good.push((g, bytes));
         Ok(Self {
             g,
             prime: prime.clone(),
+            monty: BoxedMontyParams::new(modulus),
         })
     }
     pub fn prime_bytes(&self) -> Vec<u8> {
@@ -82,23 +88,36 @@ impl DhConfig {
         Ok(value)
     }
     pub fn public_value(&self, secret: &SecretExponent) -> Vec<u8> {
-        BigUint::from(self.g)
-            .modpow(&BigUint::from_bytes_be(&secret.0[..]), &self.prime)
-            .to_bytes_be()
+        let base = BoxedUint::from(&U2048::from(self.g));
+        let output = modexp_2048(base, secret.expose(), &self.monty);
+        let start = output.iter().position(|&byte| byte != 0).unwrap_or(255);
+        output[start..].to_vec()
     }
     pub fn shared_key(&self, peer: &[u8], secret: &SecretExponent) -> Result<SharedKey> {
-        let peer = self.check_peer(peer)?;
-        let value = peer.modpow(&BigUint::from_bytes_be(&secret.0[..]), &self.prime);
-        let raw = Zeroizing::new(value.to_bytes_be());
-        let mut padded = Zeroizing::new([0u8; 256]);
-        padded[256 - raw.len()..].copy_from_slice(&raw);
-        SharedKey::from_slice(&padded[..])
+        self.check_peer(peer)?;
+        let base = BoxedUint::from_be_slice(peer, 2048).map_err(|_| Error::PeerValue)?;
+        let output = modexp_2048(base, secret.expose(), &self.monty);
+        SharedKey::from_slice(&output[..])
     }
 }
 
-/// BigUint's exponentiation is not constant-time. The private exponent remains
-/// explicitly zeroized at rest; applications requiring side-channel isolation
-/// must isolate the process (see the protocol documentation).
+pub(crate) fn modexp_2048(
+    base: BoxedUint,
+    exponent: &[u8; 256],
+    params: &BoxedMontyParams,
+) -> Zeroizing<[u8; 256]> {
+    let exponent = Zeroizing::new(BoxedUint::from_be_slice_truncated(exponent, 2048));
+    let base = BoxedMontyForm::new(base, params);
+    // Use all 2048 exponent bits, regardless of the exponent's value.
+    let powered = Zeroizing::new(base.pow(&exponent));
+    let result = Zeroizing::new(powered.retrieve());
+    let bytes = Zeroizing::new(result.to_be_bytes());
+    let mut output = Zeroizing::new([0u8; 256]);
+    output.copy_from_slice(&bytes);
+    output
+}
+
+/// A private exponent stored in a fixed-width buffer that is zeroized on drop.
 pub struct SecretExponent(Zeroizing<[u8; 256]>);
 impl SecretExponent {
     pub fn generate() -> Result<Self> {

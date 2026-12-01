@@ -33,7 +33,16 @@ pub(crate) fn dequantize_and_idct_block(
     quantization_table: &[u16; 64],
     output_linestride: usize,
     output: &mut [u8],
-) {
+) -> super::error::Result<()> {
+    let required = scale
+        .checked_sub(1)
+        .and_then(|last| last.checked_mul(output_linestride))
+        .and_then(|offset| offset.checked_add(scale));
+    if output_linestride < scale || required.is_none_or(|n| n > output.len()) {
+        return Err(super::error::Error::Format(
+            "invalid JPEG IDCT output geometry".into(),
+        ));
+    }
     match scale {
         8 => dequantize_and_idct_block_8x8(
             coefficients,
@@ -59,8 +68,13 @@ pub(crate) fn dequantize_and_idct_block(
             output_linestride,
             output,
         ),
-        _ => panic!("Unsupported IDCT scale {scale}/8"),
+        _ => {
+            return Err(super::error::Error::Format(
+                "unsupported JPEG IDCT scale".into(),
+            ));
+        }
     }
+    Ok(())
 }
 
 pub fn dequantize_and_idct_block_8x8(

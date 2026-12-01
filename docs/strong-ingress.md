@@ -6,10 +6,10 @@ couples `PersistentSecretChatManager` with `DurableIngressController` and
 
 ## Capture, processing, and consumer settlement
 
-1. `ingest_before_ack` accepts only `IngressOrigin::VerifiedTransport`, a positive
-   chat identity, its matching `secret-chat/{id}` stream, and positive order. The
-   transport adapter must establish provenance before using that marker. Generic
-   controller support for other origins does not authorize them in Strong mode.
+1. `ingest_before_ack` accepts only `IngressOrigin::VerifiedTransport`, a nonzero
+   signed 32-bit chat identity, its matching `secret-chat/{id}` stream, and positive
+   order. The transport adapter must establish provenance before using that marker.
+   The controller accepts other origins outside Strong mode.
 2. Capture durably commits the original ciphertext before the transport may
    acknowledge it. The caller maps Telegram's device-wide update sequence to
    these per-chat, contiguous, 1-based delivery orders. This cursor is not `qts`.

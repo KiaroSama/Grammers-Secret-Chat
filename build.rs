@@ -8,6 +8,26 @@ use std::{
 };
 
 fn main() -> io::Result<()> {
+    println!("cargo:rerun-if-changed=rust-toolchain.toml");
+    let toolchain = fs::read_to_string("rust-toolchain.toml")
+        .map_err(|_| io::Error::other("The pinned Rust toolchain file could not be read"))?;
+    let channel = toolchain
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            if key.trim() != "channel" {
+                return None;
+            }
+            value.trim().strip_prefix('"')?.strip_suffix('"')
+        })
+        .filter(|value| {
+            value.split('.').count() == 3
+                && value
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        })
+        .ok_or_else(|| io::Error::other("Invalid pinned Rust toolchain channel"))?;
+    println!("cargo:rustc-env=KIARO_PINNED_RUST={channel}");
     println!(
         "cargo:rustc-env=KIARO_COMPILE_TARGET={}",
         env::var("TARGET").map_err(io::Error::other)?

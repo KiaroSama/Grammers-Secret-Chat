@@ -12,6 +12,36 @@ use kiaro_secret_chat::{
 };
 use std::sync::{Arc, Mutex};
 use support::*;
+
+#[test]
+fn safe_filename_rejects_unicode_bidi_overrides_and_del() {
+    let directory = tempfile::tempdir().unwrap();
+    for control in [
+        '\u{007f}', '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}',
+        '\u{202d}', '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ] {
+        let name = format!("invoice{control}fdp.exe");
+        assert!(
+            media::save_media_atomic(directory.path(), &name, b"data", 4).is_err(),
+            "U+{:04X}",
+            u32::from(control)
+        );
+    }
+    assert_eq!(directory.path().read_dir().unwrap().count(), 0);
+    let path = media::save_media_atomic(directory.path(), "سلام.txt", b"data", 4).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"data");
+}
+
+#[test]
+fn export_filename_neutralizes_unicode_bidi_controls_and_del() {
+    use kiaro_secret_chat::export::files::file_name_from_user_string;
+
+    assert_eq!(
+        file_name_from_user_string("x\u{007f}\u{061c}\u{202c}\u{2068}\u{2069}.txt"),
+        "x_____.txt"
+    );
+}
+
 fn reference() -> MediaReference {
     let key = FileKey::generate().unwrap();
     let media = media::document_media(media::DocumentMediaInput {

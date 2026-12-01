@@ -79,6 +79,7 @@ fn owned(path: &Path) -> bool {
                 | "ingress/test_fixture.rs"
                 | "ingress/tests.rs"
                 | "ingress/strong_tests.rs"
+                | "temporary/tests.rs"
         )
 }
 pub fn check_coverage(bytes: &[u8], root: &Path) -> Result<String, String> {

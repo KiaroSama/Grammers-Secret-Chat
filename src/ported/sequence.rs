@@ -172,19 +172,36 @@ fn check(state: &Value, frame: &Frame, waiting: &BTreeMap<i64, Value>) -> Outcom
     Ok(true)
 }
 
+fn gap_bytes(records: &BTreeMap<i64, Value>) -> Outcome<usize> {
+    records.values().try_fold(0usize, |used, record| {
+        let body = record["body"]
+            .as_str()
+            .ok_or("invalid pending frame body")?;
+        used.checked_add(body.len() / 2)
+            .ok_or("pending frame size overflow".into())
+    })
+}
+
 fn pending_records(frames: Vec<Value>) -> Outcome<BTreeMap<i64, Value>> {
     let mut records = BTreeMap::new();
+    let mut buffered_bytes = 0usize;
     for frame in frames {
         let frame = Frame::fixture(&frame)?;
-        records
-            .entry(frame.index())
-            .or_insert_with(|| frame.record());
+        if let std::collections::btree_map::Entry::Vacant(entry) = records.entry(frame.index()) {
+            buffered_bytes = buffered_bytes
+                .checked_add(frame.body.len() / 2)
+                .filter(|&total| total <= crate::sequence::MAX_GAP_BYTES)
+                .ok_or("pending frames exceed the local byte limit")?;
+            entry.insert(frame.record());
+        }
     }
     Ok(records)
 }
 
 pub fn preflight(state: Value, frame: Value, pending: Vec<Value>) -> Outcome<bool> {
-    check(&state, &Frame::fixture(&frame)?, &pending_records(pending)?)
+    let records = pending_records(pending)?;
+    let frame = Frame::fixture(&frame)?;
+    check_gap_bytes(&state, &frame, &records)
 }
 
 /// Validate persisted gap records without silently normalizing duplicates.
@@ -246,12 +263,25 @@ fn resend_span(current: i64, end: i64, parity: i64) -> Value {
     ])
 }
 
+fn check_gap_bytes(state: &Value, frame: &Frame, records: &BTreeMap<i64, Value>) -> Outcome<bool> {
+    let accepted = check(state, frame, records)?;
+    if accepted
+        && frame.index() > integer(state, "in_seq_no")?
+        && gap_bytes(records)?
+            .checked_add(frame.body.len() / 2)
+            .is_none_or(|total| total > crate::sequence::MAX_GAP_BYTES)
+    {
+        return Err(reject(state, "pending frames exceed the local byte limit"));
+    }
+    Ok(accepted)
+}
+
 pub fn accept(mut state: Value, frame: Value, pending: Vec<Value>) -> Outcome<Value> {
     let mut records = pending_records(pending)?;
     let mut frame = Frame::fixture(&frame)?;
     let mut resend = Value::Null;
     let mut ready = Vec::new();
-    if check(&state, &frame, &records)? {
+    if check_gap_bytes(&state, &frame, &records)? {
         frame.file = Value::Null;
         state["layer"] = json!(integer(&state, "layer")?.max(frame.layer));
         let index = frame.index();

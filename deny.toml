@@ -1,0 +1,9 @@
+[advisories]
+ignore = [
+    # Upstream grammers-session -> serde_with retains optional chrono in Cargo.lock.
+    # The workspace all-features dependency tree does not activate it.
+    "RUSTSEC-2026-0543",
+]
+
+[licenses]
+allow = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "GPL-3.0-or-later", "ISC", "MIT", "Unicode-3.0", "Zlib"]

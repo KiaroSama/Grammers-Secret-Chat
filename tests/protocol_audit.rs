@@ -149,12 +149,46 @@ fn authenticated_payload(key: &[u8; 256], body: &[u8], padding: usize) -> Vec<u8
 }
 
 #[test]
-fn crypto_rejects_authenticated_padding_above_1024_bytes() {
+fn protocol_secret_chat_accepts_tdlib_frame_with_padding_over_1024_bytes() {
     let key = [7; 256];
-    let valid = authenticated_payload(&key, &[0; 12], 1024);
-    assert_eq!(decrypt_frame(&key, &valid, 0).unwrap(), [0; 12]);
-    let invalid = authenticated_payload(&key, &[], 1036);
-    assert!(decrypt_frame(&key, &invalid, 0).is_err());
+    let body = wrap_frame(
+        &json!({"random_id": 1, "message": "long padding"}),
+        144,
+        0,
+        1,
+    )
+    .unwrap();
+    let padding = 1040 + (16 - (4 + body.len()) % 16) % 16;
+    let frame = authenticated_payload(&key, &body, padding);
+    assert_eq!(decrypt_frame(&key, &frame, 0).unwrap(), body);
+    let accepted = chat(&key).receive_encrypted_frame(&frame).unwrap();
+    assert_eq!(accepted.text.as_deref(), Some("long padding"));
+}
+
+#[test]
+fn crypto_accepts_authenticated_padding_above_1024_bytes_and_rejects_short_padding() {
+    let key = [7; 256];
+    let at_old_limit = authenticated_payload(&key, &[0; 12], 1024);
+    assert_eq!(decrypt_frame(&key, &at_old_limit, 0).unwrap(), [0; 12]);
+    let above_old_limit = authenticated_payload(&key, &[], 1036);
+    assert!(decrypt_frame(&key, &above_old_limit, 0).unwrap().is_empty());
+    let valid = authenticated_payload(&key, &[], 12);
+    assert!(decrypt_frame(&key, &valid, 0).unwrap().is_empty());
+    // Eight bytes is the largest short padding compatible with this aligned TL body.
+    let short = authenticated_payload(&key, &[0; 4], 8);
+    assert!(
+        decrypt_frame(&key, &short, 0)
+            .unwrap_err()
+            .to_string()
+            .contains("shorter than the 12 bytes")
+    );
+    let oversized = vec![0; kiaro_secret_chat::crypto::MAX_FRAME_LENGTH + 1];
+    assert!(
+        decrypt_frame(&key, &oversized, 0)
+            .unwrap_err()
+            .to_string()
+            .contains("exceeds the local size limit")
+    );
 }
 
 #[test]

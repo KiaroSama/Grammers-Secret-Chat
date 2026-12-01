@@ -5,10 +5,10 @@
 
 ## Context
 
-Official clients require forward secrecy in secret chats (§4). The trigger (100 messages or a
-week, §4.1) is documented as client behaviour, not a rule. During an exchange each side keeps
-encrypting with the old key until its own commit point, so a message still in flight under
-the old key must stay readable (§4.8); the archived package overwrote the key outright.
+Official clients require forward secrecy in secret chats (§4). The trigger (more than 100
+messages or more than a week, §4.1) describes client behaviour. During an exchange each
+side keeps encrypting with the old key until its own commit point, so a message still in
+flight under the old key must stay readable (§4.8). The archived package overwrote the key.
 
 ## Decision
 
@@ -24,3 +24,7 @@ new one is confirmed by a message from the peer AND no gap is open, then discard
 - An application needs to do nothing for forward secrecy.
 - A chat with an open gap keeps its previous key longer; that key is still scrubbed on close.
 - The key visualization is drawn from the FIRST key and never changes, as official clients do.
+
+## Rust implementation note
+
+[Native rekeying](../../src/rekey.rs) and the [ported runtime](../../src/ported/rekey.rs) keep sequence counters across rekeys and retain the previous key through cutover. See [the protocol reference](../protocol-reference.md#41-trigger) for the trigger conditions.

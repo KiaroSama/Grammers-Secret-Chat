@@ -440,6 +440,8 @@ impl std::fmt::Debug for KeyPicture {
 
 impl KeyPicture {
     fn from_key(auth_key: &[u8; KEY_LEN]) -> Self {
+        // Telegram's MTProto 2.0 key visualization hashes a 2048-bit DH shared key,
+        // not a password: https://core.telegram.org/api/end-to-end#accepting-a-request
         let sha1_part: [u8; 20] = Sha1::digest(auth_key).into();
         let sha256_part: [u8; 32] = Sha256::digest(auth_key).into();
         let mut data = [0; 36];

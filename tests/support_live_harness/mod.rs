@@ -87,6 +87,8 @@ pub async fn rekey_pair(a: &Account, b: &Account, id: i32) -> TestResult {
     a.manager.rekey(id).await?;
     tokio::time::timeout(PAIR, async {
         loop {
+            let changed_a = a.recorder.changed();
+            let changed_b = b.recorder.changed();
             let aa = a.manager.status(id)?;
             let bb = b.manager.status(id)?;
             if aa.key_fingerprint == bb.key_fingerprint
@@ -96,7 +98,10 @@ pub async fn rekey_pair(a: &Account, b: &Account, id: i32) -> TestResult {
             {
                 return Ok::<(), kiaro_secret_chat::error::Error>(());
             }
-            tokio::time::sleep(Duration::from_millis(250)).await;
+            tokio::select! {
+                () = changed_a => (),
+                () = changed_b => (),
+            }
         }
     })
     .await
@@ -148,6 +153,7 @@ pub async fn await_peer_closed(a: &Account, id: i32, deleted: bool) -> TestResul
                 return Ok::<(), Failure>(());
             }
             a.force_difference().await?;
+            // Pace real Telegram RPC retries to avoid flooding the server.
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     })

@@ -55,5 +55,5 @@ configuration and examples are excluded. There is no installed-package rewrite,
 runtime monkeypatch or C/Python ingress helper. The root crate is a source/Git
 distribution and is not published to crates.io.
 
-The supplement remains under verification in the migration PR. Its presence does
-not establish live Telegram interoperability or complete 1851-case parity.
+The v0.6.1 release ships this supplement. Vendoring alone does not verify live
+Telegram interoperability or execution of all historical parity cases.

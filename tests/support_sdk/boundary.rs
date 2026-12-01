@@ -17,7 +17,10 @@ struct Hook {
     checkpoint: Mutex<Vec<u8>>,
     receipts: Mutex<Vec<Vec<u8>>>,
     fail: bool,
-    pulse: Option<Arc<AtomicBool>>,
+    pulse: Option<(
+        Arc<tokio::sync::Notify>,
+        Mutex<std::sync::mpsc::Receiver<()>>,
+    )>,
     saw_pulse: Arc<AtomicBool>,
 }
 impl Hook {
@@ -75,13 +78,15 @@ impl DurableIngressHook for Hook {
         Ok(None)
     }
     fn guard_request(&self, _dc: i32, _body: &[u8]) -> Result<u64, IngressRefused> {
-        if let Some(pulse) = &self.pulse {
-            for _ in 0..100 {
-                if pulse.load(Ordering::Acquire) {
-                    self.saw_pulse.store(true, Ordering::Release);
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(1));
+        if let Some((entered, released)) = &self.pulse {
+            entered.notify_one();
+            if released
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .is_ok()
+            {
+                self.saw_pulse.store(true, Ordering::Release);
             }
         }
         Err(IngressRefused)
@@ -129,9 +134,10 @@ pub async fn original_handle_clone_refuses_before_request_is_queued() {
         assert!(refused.is_err());
     }
 
-    let pulse = Arc::new(AtomicBool::new(false));
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let (release, released) = std::sync::mpsc::channel();
     let mut blocking = Hook::new(false);
-    blocking.pulse = Some(Arc::clone(&pulse));
+    blocking.pulse = Some((Arc::clone(&entered), Mutex::new(released)));
     let saw_pulse = Arc::clone(&blocking.saw_pulse);
     let blocking_pool = SenderPool::new(Arc::new(MemorySession::default()), 123);
     blocking_pool
@@ -139,8 +145,10 @@ pub async fn original_handle_clone_refuses_before_request_is_queued() {
         .install_durable_ingress(Arc::new(blocking))
         .unwrap();
     let heartbeat = tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        pulse.store(true, Ordering::Release);
+        tokio::time::timeout(std::time::Duration::from_secs(5), entered.notified())
+            .await
+            .unwrap();
+        release.send(()).unwrap();
     });
     assert!(
         blocking_pool

@@ -1,5 +1,7 @@
 # Design note: history and media references after the TDLib cutover
 
+Historical Python-era design. See the [Rust architecture](../architecture.md), [autosave](../../src/autosave/mod.rs), and [media](../../src/media/mod.rs) for the current implementation.
+
 Design spike, 2026-09-29. Output: the evidence, the two designs, what a prototype of
 the media-reference seam showed, and the recommendation. No code shipped.
 

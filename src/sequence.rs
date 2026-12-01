@@ -5,6 +5,8 @@ use crate::{
     types::DecryptedMessageLayer,
 };
 pub const MAX_RESEND_COUNT: i32 = 1000;
+/// Match the checkpoint limit so accepted gap bodies can be persisted.
+pub const MAX_GAP_BYTES: usize = crate::protocol::MAX_PENDING_FRAME_BYTES;
 /// Counters count accepted frames, so the terminal count is one past the last raw index.
 pub const MAX_SEQUENCE_COUNT: i32 = i32::MAX / 2 + 1;
 pub struct Accepted {
@@ -73,6 +75,9 @@ pub fn preflight_header(chat: &Chat, wrapper: &crate::framing::Header) -> Result
     Ok(true)
 }
 pub(crate) fn validate_pending(chat: &Chat) -> Result<()> {
+    if !gap_bytes_fit(chat, 0) {
+        return Err(Error::Sequence);
+    }
     let mut acknowledged = chat.peer_in_seq_no;
     let mut layer = chat.wrapper_layer;
     for envelope in chat.gaps.values() {
@@ -86,18 +91,32 @@ pub(crate) fn validate_pending(chat: &Chat) -> Result<()> {
     }
     Ok(())
 }
+fn gap_bytes_fit(chat: &Chat, incoming: usize) -> bool {
+    chat.gaps
+        .values()
+        .try_fold(incoming, |used, entry| {
+            used.checked_add(entry.body.len())
+                .filter(|&total| total <= MAX_GAP_BYTES)
+        })
+        .is_some_and(|total| total <= MAX_GAP_BYTES)
+}
+
 pub fn accept(chat: &mut Chat, envelope: Envelope) -> Result<Accepted> {
     let mut result = Accepted {
         ready: Vec::new(),
         resend: None,
         acknowledged: Vec::new(),
     };
-    if !preflight_header(chat, &crate::framing::inspect_header(&envelope.body)?)? {
+    let header = crate::framing::inspect_header(&envelope.body)?;
+    if !preflight_header(chat, &header)? {
         return Ok(result);
+    }
+    let raw = header.out_seq_no / 2;
+    if raw > chat.in_seq_no && !gap_bytes_fit(chat, envelope.body.len()) {
+        return Err(Error::Sequence);
     }
     let wrapper = crate::framing::unwrap(&envelope.body)?;
     chat.capability_layer = chat.capability_layer.max(wrapper.layer);
-    let raw = wrapper.out_seq_no / 2;
     if raw > chat.in_seq_no {
         chat.gaps.insert(raw, envelope);
         if chat.gap_end.is_none() {

@@ -5,10 +5,7 @@
 //! signature, run `rust-anything refresh` to regenerate the bindings. `rust-anything diff` checks
 //! behavior against what the source recorded.
 
-use crypto_bigint::{
-    BoxedUint, Odd,
-    modular::{BoxedMontyForm, BoxedMontyParams},
-};
+use crypto_bigint::{BoxedUint, Odd, modular::BoxedMontyParams};
 use num_bigint::{BigInt, Sign};
 use serde_json::json;
 use sha1::{Digest, Sha1};
@@ -37,18 +34,16 @@ pub(crate) fn fixed_power(base: &[u8], secret: &[u8], modulus: &[u8]) -> Result<
         BoxedUint::from_be_slice(bytes, SECRET_BITS as u32)
             .map_err(|_| "ValueError: invalid 2048-bit DH parameter".to_owned())
     };
-    let exponent = Zeroizing::new(decode(secret)?);
     let odd = Option::<Odd<BoxedUint>>::from(Odd::new(decode(modulus)?))
         .ok_or("ValueError: 2048-bit modulus must be odd")?;
     let params = BoxedMontyParams::new(odd);
-    let base = BoxedMontyForm::new(decode(&padded_base)?, &params);
-    // pow uses the fixed bits_precision (2048), not the exponent's significant bit count.
-    let powered = Zeroizing::new(base.pow(&exponent));
-    let result = Zeroizing::new(powered.retrieve());
-    let bytes = Zeroizing::new(result.to_be_bytes());
-    let mut output = [0u8; 256];
-    output.copy_from_slice(&bytes);
-    Ok(output)
+    let mut exponent = Zeroizing::new([0u8; 256]);
+    exponent[256 - secret.len()..].copy_from_slice(secret);
+    Ok(*crate::dh::modexp_2048(
+        decode(&padded_base)?,
+        &exponent,
+        &params,
+    ))
 }
 
 fn integer(raw: &[u8]) -> BigInt {

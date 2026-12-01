@@ -192,6 +192,7 @@ impl HtmlWriter {
             &self.settings.path,
         )?;
         page.context.countries = self.environment.countries.clone();
+        page.context.image_budget = self.settings.image_budget;
         Ok(page)
     }
     fn write_opening(&self, chat: &mut HtmlPage, index: usize) -> Result<()> {

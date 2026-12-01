@@ -1,0 +1,67 @@
+use super::strip_ansi;
+
+const REQUIRED: [&str; 4] = [
+    "src/lib.rs",
+    "src/manager/mod.rs",
+    "src/runtime_modes/mod.rs",
+    "src/export/mod.rs",
+];
+
+fn without_line(name: &str) -> &str {
+    name.rsplit_once(" (line ")
+        .and_then(|(base, suffix)| {
+            let digits = suffix.strip_suffix(')')?;
+            (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(base)
+        })
+        .unwrap_or(name)
+}
+
+pub(super) fn check_doctests(text: &str) -> Result<(), &'static str> {
+    let text = strip_ansi(text);
+    let mut passing = [false; REQUIRED.len()];
+    let mut saw_summary = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with("test result: FAILED") || line.contains("error: doctest failed") {
+            return Err("A documentation test failed");
+        }
+        if line.starts_with("test result: ok.") {
+            saw_summary = true;
+        }
+        if let Some((name, "ok")) = line
+            .strip_prefix("test ")
+            .and_then(|line| line.rsplit_once(" ... "))
+        {
+            let name = without_line(name);
+            let file = name
+                .split_once(" - ")
+                .map_or_else(|| name.strip_suffix(" -").unwrap_or(name), |(file, _)| file);
+            let file = file.replace('\\', "/");
+            if let Some(index) = REQUIRED.iter().position(|path| *path == file) {
+                passing[index] = true;
+            }
+        }
+    }
+    if saw_summary && passing.into_iter().all(|passed| passed) {
+        Ok(())
+    } else {
+        Err("One or more required documentation modules did not pass a doctest")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doctest_gate_accepts_shifted_lines_and_rejects_missing_modules() {
+        let log = "test src/lib.rs - (line 5) ... ok\n\
+                   test src/manager/mod.rs - add (line 37) ... ok\n\
+                   test src\\runtime_modes\\mod.rs - (line 200) ... ok\n\
+                   test src/export/mod.rs - (line 65) ... ok\n\
+                   test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out";
+        assert!(check_doctests(log).is_ok());
+        assert!(check_doctests(&log.replace("(line 37)", "(line 512)")).is_ok());
+        assert!(check_doctests(&log.replace("src/export/mod.rs", "src/unknown.rs")).is_err());
+        assert!(check_doctests(&log.replace("result: ok.", "result: FAILED.")).is_err());
+    }
+}

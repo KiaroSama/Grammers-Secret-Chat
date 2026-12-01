@@ -360,12 +360,34 @@ fn current_binding_matches_transport_bytes_and_proof_debug_redacts_tag() -> Test
         binding.fingerprint(),
     );
     assert_eq!(binding.auth_key_id(), None);
+    let mut zero_tag = self::proof();
+    zero_tag.auth_key_tag = [0; 32];
+    assert!(matches!(
+        zero_tag.expected_v2_binding(),
+        Err(SecretChatError::StoreCorrupt { .. })
+    ));
     assert!(
         serde_json::from_value::<AuthorizationBinding>(json!({
             "user_id": 912, "dc_id": 4, "authorization_hash": 17, "generation": "migration-test"
         }))
         .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn binding_migration_rejects_dc_id_above_1000() -> TestResult {
+    let mut proof = proof();
+    for dc in [1, 1000] {
+        proof.dc_id = dc;
+        let binding = AuthorizationBinding::v2(proof.user_id, dc, TAG, proof.generation.as_str())?;
+        assert_eq!(proof.expected_v2_binding()?, binding.fingerprint());
+    }
+    proof.dc_id = 1001;
+    assert!(matches!(
+        proof.expected_v2_binding(),
+        Err(SecretChatError::StoreCorrupt { .. })
+    ));
     Ok(())
 }
 

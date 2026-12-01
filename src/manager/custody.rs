@@ -37,8 +37,11 @@ impl<S: Storage + 'static, T: Transport> SecretChatManager<CustodyStorage<S>, T>
     }
     /// Check age and capacity now, retaining every required record.
     pub fn check_custody(&self) -> Result<Vec<i32>> {
+        self.check_custody_at(crate::custody::now()?)
+    }
+    pub(crate) fn check_custody_at(&self, now_ms: u64) -> Result<Vec<i32>> {
         let (result, paused) = self.protocol(|p| {
-            let result = p.check_custody();
+            let result = p.check_custody_at(now_ms);
             // Earlier pauses may have committed before a later persistence failure.
             // The protocol adopts that committed view on both success and error.
             Ok((result, p.paused_custody_ids()))

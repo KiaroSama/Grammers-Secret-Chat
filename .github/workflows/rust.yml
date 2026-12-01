@@ -16,10 +16,29 @@ env:
 
 concurrency:
   group: rust-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  toolchain:
+    name: Read pinned Rust toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      channel: ${{ steps.pin.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: toolchain
     name: Rust (${{ matrix.os }}, ${{ matrix.arch }}, ${{ matrix.toolchain }}, ${{ matrix.profile }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -37,37 +56,37 @@ jobs:
             arch: x86_64
             runner_arch: X64
             target: x86_64-unknown-linux-gnu
-            toolchain: '1.100.1'
+            toolchain: ${{ needs.toolchain.outputs.channel }}
             profile: debug
           - os: ubuntu-24.04
             arch: x86_64
             runner_arch: X64
             target: x86_64-unknown-linux-gnu
-            toolchain: '1.100.1'
+            toolchain: ${{ needs.toolchain.outputs.channel }}
             profile: release
           - os: ubuntu-24.04
             arch: x86_64
             runner_arch: X64
             target: x86_64-unknown-linux-gnu
-            toolchain: '1.100.1'
+            toolchain: ${{ needs.toolchain.outputs.channel }}
             profile: portable-aes
           - os: ubuntu-24.04-arm
             arch: aarch64
             runner_arch: ARM64
             target: aarch64-unknown-linux-gnu
-            toolchain: '1.100.1'
+            toolchain: ${{ needs.toolchain.outputs.channel }}
             profile: release
           - os: windows-2025
             arch: x86_64
             runner_arch: X64
             target: x86_64-pc-windows-msvc
-            toolchain: '1.100.1'
+            toolchain: ${{ needs.toolchain.outputs.channel }}
             profile: release
           - os: windows-11-arm
             arch: aarch64
             runner_arch: ARM64
             target: aarch64-pc-windows-msvc
-            toolchain: '1.100.1'
+            toolchain: ${{ needs.toolchain.outputs.channel }}
             profile: release
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
@@ -135,7 +154,7 @@ jobs:
           cargo fetch --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify zero PyO3 dependency in crate graph
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.1' && matrix.profile == 'debug'
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == needs.toolchain.outputs.channel && matrix.profile == 'debug'
         shell: bash
         run: |
           set -euo pipefail
@@ -148,16 +167,35 @@ jobs:
           fi
           log INFO 'Validated the resolved graph without Python bindings'
       - name: Check formatting and Clippy warnings
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.1' && matrix.profile == 'debug'
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == needs.toolchain.outputs.channel && matrix.profile == 'debug'
         shell: bash
         run: |
           set -euo pipefail
           source .github/scripts/log.sh
           log INFO 'Checking first-party Rust formatting and warnings'
           cargo fmt --package kiaro-secret-chat --check
-          cargo clippy --locked --package kiaro-secret-chat --all-targets --no-deps -- -D warnings
+          cargo clippy --locked --package kiaro-secret-chat --all-features --all-targets --no-deps -- -D warnings
+      - name: Clippy on Windows x64
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: cargo clippy --locked --package kiaro-secret-chat --all-features --all-targets --no-deps -- -D warnings
+      - name: Build library documentation without warnings
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == needs.toolchain.outputs.channel && matrix.profile == 'debug'
+        shell: bash
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --all-features --no-deps
+      - name: Audit locked dependencies
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == needs.toolchain.outputs.channel && matrix.profile == 'debug'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install cargo-audit --version '=0.23.0' --locked
+          # Upstream grammers-session -> serde_with lists optional chrono in Cargo.lock;
+          # the workspace dependency tree has no activated chrono edge.
+          cargo audit --deny warnings --ignore RUSTSEC-2026-0543
       - name: Test the standalone secret scanner helper
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == '1.100.1' && matrix.profile == 'debug'
+        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == needs.toolchain.outputs.channel && matrix.profile == 'debug'
         shell: bash
         run: |
           set -euo pipefail
@@ -176,13 +214,17 @@ jobs:
           source .github/scripts/log.sh
           log INFO 'Building and executing native targets plus documentation tests'
           if [ "$BUILD_PROFILE" = release ]; then
-            cargo build --locked --all-targets --release
-            cargo test --locked --all-targets --release --no-fail-fast -- --test-threads=2 2>&1 | tee rust-tests.txt
-            cargo test --locked --doc --release 2>&1 | tee -a rust-tests.txt
+            cargo build --locked --all-features --all-targets --release
+            cargo test --locked --all-features --all-targets --release --no-fail-fast -- --test-threads=2 2>&1 | tee rust-tests.txt
+            cargo test --locked --all-features --doc --release -- --format pretty 2>&1 | tee rust-doctests.txt
+            target/release/matrix-evidence --doctests rust-doctests.txt
+            tee -a rust-tests.txt < rust-doctests.txt
           else
-            cargo build --locked --all-targets
-            cargo test --locked --all-targets --no-fail-fast -- --test-threads=2 2>&1 | tee rust-tests.txt
-            cargo test --locked --doc 2>&1 | tee -a rust-tests.txt
+            cargo build --locked --all-features --all-targets
+            cargo test --locked --all-features --all-targets --no-fail-fast -- --test-threads=2 2>&1 | tee rust-tests.txt
+            cargo test --locked --all-features --doc -- --format pretty 2>&1 | tee rust-doctests.txt
+            target/debug/matrix-evidence --doctests rust-doctests.txt
+            tee -a rust-tests.txt < rust-doctests.txt
           fi
       - name: Build and test (Windows)
         if: runner.os == 'Windows'
@@ -191,13 +233,16 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $false
           . .github/scripts/Log.ps1
           Write-CiLog INFO 'Building and executing native targets plus documentation tests'
-          cargo build --locked --all-targets --release
+          cargo build --locked --all-features --all-targets --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --all-targets --release --no-fail-fast -- --test-threads=2 2>&1 | Tee-Object -FilePath rust-tests.txt
+          cargo test --locked --all-features --all-targets --release --no-fail-fast -- --test-threads=2 2>&1 | Tee-Object -FilePath rust-tests.txt
           $cargoStatus = $LASTEXITCODE
           if ($cargoStatus -ne 0) { exit $cargoStatus }
-          cargo test --locked --doc --release 2>&1 | Tee-Object -FilePath rust-tests.txt -Append
+          cargo test --locked --all-features --doc --release -- --format pretty 2>&1 | Tee-Object -FilePath rust-doctests.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & target/release/matrix-evidence.exe --doctests rust-doctests.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content rust-doctests.txt | Add-Content rust-tests.txt -Encoding utf8
       - name: Compile from a path containing spaces (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -216,6 +261,7 @@ jobs:
         shell: bash
         env:
           NATIVE_TARGET: ${{ matrix.target }}
+          KIARO_LOG_DIR: ${{ runner.temp }}/native-tool-logs
         run: |
           set -euo pipefail
           source .github/scripts/log.sh
@@ -233,6 +279,11 @@ jobs:
           printf '{"target":"%s","toolchain":"%s","compiler":"%s","commit":"%s"}\n' \
             "$NATIVE_TARGET" "$RUSTUP_TOOLCHAIN" "$compiler" "$GITHUB_SHA" > "$stage/build-info.json"
           (cd "$stage" && sha256sum check-test-matrix generate-schema matrix-evidence migration-audit prepare-sdk README.md LICENSE NOTICE build-info.json schema/end-to-end.tl schema/secret_tl.generated.json > SHA256SUMS)
+          staged_logs=$(find "$stage" \( -type d -iname logs -o -type f -iname '*.log' \) -print -quit)
+          if [[ -n "$staged_logs" ]]; then
+            log ERROR 'Native package staging contains logs'
+            exit 1
+          fi
           tar -czf "$dist/native-$NATIVE_TARGET.tar.gz" -C "$stage" .
           (cd "$dist" && sha256sum "native-$NATIVE_TARGET.tar.gz" > SHA256SUMS)
           verify="$RUNNER_TEMP/native-verify"
@@ -244,6 +295,7 @@ jobs:
         shell: pwsh
         env:
           NATIVE_TARGET: ${{ matrix.target }}
+          KIARO_LOG_DIR: ${{ runner.temp }}/native-tool-logs
         run: |
           . .github/scripts/Log.ps1
           Write-CiLog INFO 'Packaging and smoke-testing the complete native tool archive'
@@ -272,6 +324,10 @@ jobs:
             "$hash  $relative"
           } | Set-Content -Encoding utf8 (Join-Path $stage 'SHA256SUMS')
           $archive = Join-Path $dist "native-$env:NATIVE_TARGET.zip"
+          $stagedLogs = Get-ChildItem -LiteralPath $stage -Force -Recurse -ErrorAction Stop | Where-Object {
+            ($_.PSIsContainer -and $_.Name -eq 'logs') -or (-not $_.PSIsContainer -and $_.Extension -eq '.log')
+          } | Select-Object -First 1
+          if ($stagedLogs) { throw 'Native package staging contains logs' }
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $archive -Force
           $archiveHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           "$archiveHash  $([System.IO.Path]::GetFileName($archive))" | Set-Content -Encoding utf8 (Join-Path $dist 'SHA256SUMS')
@@ -313,6 +369,7 @@ jobs:
     uses: ./.github/workflows/package-validation.yml
 
   vendored:
+    needs: toolchain
     name: Vendored transport tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -326,7 +383,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          toolchain: '1.100.1'
+          toolchain: ${{ needs.toolchain.outputs.channel }}
       - name: Run patched transport and optional-feature tests
         shell: pwsh
         run: |
@@ -337,10 +394,24 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+  headless:
+    name: Check library without default features
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: ${{ needs.toolchain.outputs.channel }}
+      - run: cargo check --locked --no-default-features --lib
+
   ci:
     name: Rust CI
     if: always()
-    needs: [build, source, vendored]
+    needs: [build, source, vendored, headless]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -353,10 +424,11 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           SOURCE_RESULT: ${{ needs.source.result }}
           VENDORED_RESULT: ${{ needs.vendored.result }}
+          HEADLESS_RESULT: ${{ needs.headless.result }}
         run: |
           set -euo pipefail
           source .github/scripts/log.sh
-          for result in "$BUILD_RESULT" "$SOURCE_RESULT" "$VENDORED_RESULT"; do
+          for result in "$BUILD_RESULT" "$SOURCE_RESULT" "$VENDORED_RESULT" "$HEADLESS_RESULT"; do
             if [[ "$result" != success ]]; then
               log ERROR 'A required build, test, or source distribution job did not succeed'
               exit 1

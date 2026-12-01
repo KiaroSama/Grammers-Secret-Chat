@@ -36,7 +36,9 @@ impl<R: Read> Decoder<R> {
         worker: &mut dyn Worker,
         finished: &[bool; MAX_COMPONENTS],
     ) -> Result<(Option<Marker>, Option<Vec<Vec<u8>>>)> {
-        assert!(scan.component_indices.len() <= MAX_COMPONENTS);
+        if scan.component_indices.len() > MAX_COMPONENTS {
+            return Err(Error::Format("invalid JPEG scan component count".into()));
+        }
 
         let components: Vec<Component> = scan
             .component_indices

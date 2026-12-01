@@ -1,5 +1,7 @@
 # Design note: rendering the key visualization
 
+Historical Python-era design. See the [Rust architecture](../architecture.md) and [key visualization implementation](../../src/visualization.rs).
+
 Design spike, 2026-09-29. Output: the rendering rule with its sources, the API for a
 follow-up feature, a fixed test vector, and the acceptance criteria. No code shipped.
 

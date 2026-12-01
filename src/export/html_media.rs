@@ -12,7 +12,7 @@ use super::{
     model_actions::{Action, PhoneCallState},
     model_media::MediaContent,
     model_message::Message,
-    thumbnail::{ThumbnailOptions, write_image_thumb},
+    thumbnail::{ThumbnailOptions, decode_image, read_encoded, write_image_thumb_with_budget},
 };
 use std::path::Path;
 pub type Size = (u32, u32);
@@ -56,10 +56,15 @@ pub fn calculate_thumb_size(
     }
 }
 pub fn image_readable(path: &Path) -> bool {
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| image::load_from_memory(&bytes).ok())
-        .is_some()
+    image_readable_with_budget(path, super::DecodedImageBudget::default())
+}
+
+fn image_readable_with_budget(path: &Path, budget: super::DecodedImageBudget) -> bool {
+    read_encoded(path).is_some_and(|bytes| {
+        image::guess_format(&bytes)
+            .ok()
+            .is_some_and(|format| decode_image(&bytes, format, budget).is_some())
+    })
 }
 pub fn prepare_audio_media_data(data: &Document) -> Result<MediaData> {
     let mut result = MediaData {
@@ -330,11 +335,12 @@ impl WrapBase {
             image_format: Some("PNG"),
             ..Default::default()
         };
-        let (thumb, size) = write_image_thumb(
+        let (thumb, size) = write_image_thumb_with_budget(
             base,
             &data.file.relative_path,
             calculate_thumb_size(384, 384, 80, 80, false),
             &options,
+            self.context.image_budget,
         );
         if thumb.is_empty() {
             let mut generic = MediaData {
@@ -430,11 +436,12 @@ impl WrapBase {
         Ok(result)
     }
     pub fn push_photo_media(&mut self, data: &Photo, base: &Path) -> Result<String> {
-        let (thumb, size) = write_image_thumb(
+        let (thumb, size) = write_image_thumb_with_budget(
             base,
             &data.image.file.relative_path,
             calculate_thumb_size(520, 520, 80, 80, false),
             &ThumbnailOptions::default(),
+            self.context.image_budget,
         );
         if thumb.is_empty() {
             let image = &data.image;
@@ -471,7 +478,9 @@ impl WrapBase {
     ) -> Result<String> {
         let mut presentation = rich_document_presentation(data);
         let thumb = &presentation.thumb.file.relative_path;
-        if !thumb.is_empty() && !image_readable(&base.join(thumb)) {
+        if !thumb.is_empty()
+            && !image_readable_with_budget(&base.join(thumb), self.context.image_budget)
+        {
             presentation.thumb.file.relative_path.clear();
         }
         self.push_video_file_media(&presentation, base)
@@ -495,7 +504,7 @@ impl WrapBase {
         data.thumb = if path.is_empty() {
             String::new()
         } else {
-            write_image_thumb(
+            write_image_thumb_with_budget(
                 base,
                 &path,
                 |_| (96, 96),
@@ -503,6 +512,7 @@ impl WrapBase {
                     postfix: "_rich_card_thumb",
                     ..Default::default()
                 },
+                self.context.image_budget,
             )
             .0
         };

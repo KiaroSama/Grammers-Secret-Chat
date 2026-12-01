@@ -27,8 +27,10 @@ impl Default for ImmediateWorker {
 }
 
 impl ImmediateWorker {
-    pub fn start_immediate(&mut self, data: RowData) {
-        assert!(self.results[data.index].is_empty());
+    fn start_immediate(&mut self, data: RowData) -> Result<()> {
+        if !self.results.get(data.index).is_some_and(Vec::is_empty) {
+            return Err(Error::Format("invalid JPEG component restart".into()));
+        }
 
         self.offsets[data.index] = 0;
         self.results[data.index].resize(
@@ -40,6 +42,7 @@ impl ImmediateWorker {
         );
         self.components[data.index] = Some(data.component);
         self.quantization_tables[data.index] = Some(data.quantization_table);
+        Ok(())
     }
 
     pub fn append_row_immediate(&mut self, (index, data): (usize, Vec<i16>)) -> Result<()> {
@@ -70,7 +73,10 @@ impl ImmediateWorker {
             let coefficients = data[i * 64..(i + 1) * 64]
                 .try_into()
                 .map_err(|_| Error::Format("invalid coefficient block".into()))?;
-            let output = &mut self.results[index][self.offsets[index] + y * line_stride + x..];
+            let offset = self.offsets[index] + y * line_stride + x;
+            let output = self.results[index]
+                .get_mut(offset..)
+                .ok_or_else(|| Error::Format("invalid JPEG sample offset".into()))?;
 
             dequantize_and_idct_block(
                 component.dct_scale,
@@ -78,7 +84,7 @@ impl ImmediateWorker {
                 quantization_table,
                 line_stride,
                 output,
-            );
+            )?;
         }
 
         self.offsets[index] += block_count * component.dct_scale * component.dct_scale;
@@ -92,8 +98,7 @@ impl ImmediateWorker {
 
 impl Worker for ImmediateWorker {
     fn start(&mut self, data: RowData) -> Result<()> {
-        self.start_immediate(data);
-        Ok(())
+        self.start_immediate(data)
     }
     fn append_row(&mut self, row: (usize, Vec<i16>)) -> Result<()> {
         self.append_row_immediate(row)
