@@ -4,6 +4,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use grammers_client::Client;
 use grammers_tl_types::{self as tl, functions::messages as msg, types as t};
+use subtle::ConstantTimeEq;
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use crate::errors::SecretChatError;
 use crate::manager::SecretTransport;
@@ -38,11 +40,23 @@ struct CachedDh {
     p: Vec<u8>,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Eq, Zeroize, ZeroizeOnDrop)]
 struct Authorization {
     user_id: i64,
     key_tag: [u8; 32],
     dc_id: i32,
+}
+
+impl PartialEq for Authorization {
+    fn eq(&self, other: &Self) -> bool {
+        self.user_id == other.user_id
+            && self.dc_id == other.dc_id
+            && bool::from(self.key_tag.ct_eq(&other.key_tag))
+    }
+}
+
+pub(super) fn same_key_snapshot(left: (i32, [u8; 32]), right: (i32, [u8; 32])) -> bool {
+    left.0 == right.0 && bool::from(left.1.ct_eq(&right.1))
 }
 
 impl GrammersTransport {
@@ -180,8 +194,10 @@ impl GrammersTransport {
 
     fn require_current_key(&self) -> Result<(), SecretChatError> {
         let authorization = &self.core_binding()?.authorization;
-        if authorization_key_snapshot(&self.client)? != (authorization.dc_id, authorization.key_tag)
-        {
+        if !same_key_snapshot(
+            authorization_key_snapshot(&self.client)?,
+            (authorization.dc_id, authorization.key_tag),
+        ) {
             return Err(rejected(None, "caller authorization binding changed"));
         }
         Ok(())
@@ -370,5 +386,15 @@ mod eviction_tests {
             ));
         }
         Ok(())
+    }
+
+    #[test]
+    fn same_key_snapshot_requires_matching_dc_and_tag() {
+        let tag = [0x5a; 32];
+        let mut flipped = tag;
+        flipped[0] ^= 0x01;
+        assert!(same_key_snapshot((2, tag), (2, tag)));
+        assert!(!same_key_snapshot((2, tag), (4, tag)));
+        assert!(!same_key_snapshot((2, tag), (2, flipped)));
     }
 }

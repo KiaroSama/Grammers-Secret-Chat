@@ -220,7 +220,7 @@ impl SecretChat {
             pending_noop: self.rekey.pending_noop,
             messages: self.rekey.messages,
             outgoing: self.rekey.outgoing,
-            rekey_age_seconds: self.rekey.started.elapsed().as_secs(),
+            rekey_age_seconds: self.rekey.elapsed_age().as_secs(),
             pending_frames: self.pending_frames.iter().map(|(&seq_no, frame)| {
                 json!({"seq_no": seq_no, "body": hex::encode(&*frame.body), "file": null})
             }).collect(),
@@ -302,9 +302,8 @@ impl SecretChat {
             pending_noop: rt.pending_noop,
             messages: rt.messages,
             outgoing: rt.outgoing,
-            started: Instant::now()
-                .checked_sub(Duration::from_secs(rt.rekey_age_seconds))
-                .unwrap_or_else(Instant::now),
+            prior_age: Duration::from_secs(rt.rekey_age_seconds),
+            started: Instant::now(),
         };
         self.pending_frames = pending_frames;
         self.pending_frame_keys = rt.pending_frame_keys.clone();

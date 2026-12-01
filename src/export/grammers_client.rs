@@ -189,6 +189,7 @@ impl GrammersExportClient {
                 .checked_add(received)
                 .ok_or(ExportError::InvalidRecord)?;
             if received > 128 * 1024
+                || next > super::settings::MAX_FILE_SIZE
                 || size != 0 && next > size
                 || size != 0 && received < 128 * 1024 && next != size
             {

@@ -121,7 +121,7 @@ impl GrammersTransport {
         } else if let Some(pinned) = self.managed_authorization.get() {
             let key = super::authorization_key_snapshot(&self.client)
                 .map_err(|_| Error::Authorization)?;
-            if key != (pinned.dc_id, pinned.key_tag) {
+            if !super::same_key_snapshot(key, (pinned.dc_id, pinned.key_tag)) {
                 return Err(Error::Authorization);
             }
         }

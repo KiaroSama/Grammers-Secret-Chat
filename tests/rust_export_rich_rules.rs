@@ -116,3 +116,42 @@ fn map_nan_has_no_status_or_link() {
 fn map_infinity_has_no_status_or_link() {
     invalid_map(0.0, f64::INFINITY);
 }
+#[test]
+fn rich_video_media_clears_escaping_or_symlink_thumbnail() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("export");
+    let thumbs = base.join("thumbs");
+    std::fs::create_dir_all(&thumbs).unwrap();
+    let outside = dir.path().join("outside.png");
+    let inside = thumbs.join("ok.png");
+    let img = image::RgbImage::from_pixel(4, 4, image::Rgb([32, 96, 160]));
+    img.save(&outside).unwrap();
+    img.save(&inside).unwrap();
+    let make_doc = |thumb_rel: &str| {
+        let mut doc = Document::default();
+        doc.width = 160;
+        doc.height = 120;
+        doc.file.relative_path = "videos/clip.mp4".into();
+        doc.thumb.width = 160;
+        doc.thumb.height = 120;
+        doc.thumb.file.relative_path = thumb_rel.into();
+        doc
+    };
+    let mut wrap = grammers_secret_chat::export::html_text::WrapBase::default();
+    let ok_html = wrap
+        .push_rich_video_media(Some(&make_doc("thumbs/ok.png")), &base)
+        .unwrap();
+    assert!(ok_html.contains("thumbs/ok.png"));
+    let escaped_html = wrap
+        .push_rich_video_media(Some(&make_doc("../outside.png")), &base)
+        .unwrap();
+    assert!(!escaped_html.contains("outside.png"));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.path(), base.join("escape")).unwrap();
+        let sym_html = wrap
+            .push_rich_video_media(Some(&make_doc("escape/outside.png")), &base)
+            .unwrap();
+        assert!(!sym_html.contains("outside.png"));
+    }
+}

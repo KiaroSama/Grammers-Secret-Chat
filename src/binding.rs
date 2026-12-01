@@ -5,13 +5,22 @@ use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthorizationBinding {
     user_id: i64,
     dc_id: i32,
     auth_key_tag: [u8; 32],
     generation: String,
+}
+
+impl PartialEq for AuthorizationBinding {
+    fn eq(&self, other: &Self) -> bool {
+        self.user_id == other.user_id
+            && self.dc_id == other.dc_id
+            && bool::from(self.auth_key_tag.ct_eq(&other.auth_key_tag))
+            && self.generation == other.generation
+    }
 }
 
 impl Drop for AuthorizationBinding {
@@ -108,13 +117,32 @@ impl AuthorizationBinding {
     }
 
     pub(crate) fn check_client_key(&self, client: &grammers_client::Client) -> Result<()> {
-        if client
+        let Some((dc_id, tag)) = client
             .authorization_key_tag()
             .map_err(|_| Error::Authorization)?
-            != Some((self.dc_id, self.auth_key_tag))
-        {
+        else {
+            return Err(Error::Authorization);
+        };
+        if dc_id != self.dc_id || !bool::from(tag.ct_eq(&self.auth_key_tag)) {
             return Err(Error::Authorization);
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authorization_binding_equality_compares_auth_key_tag() -> Result<()> {
+        let a = AuthorizationBinding::v2(10, 2, [0x11; 32], "gen-1")?;
+        let b = AuthorizationBinding::v2(10, 2, [0x11; 32], "gen-1")?;
+        let mut altered = [0x11; 32];
+        altered[31] ^= 1;
+        let c = AuthorizationBinding::v2(10, 2, altered, "gen-1")?;
+        assert!(a == b);
+        assert!(a != c);
         Ok(())
     }
 }

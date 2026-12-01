@@ -128,7 +128,7 @@ pub fn service_text(
         A::HistoryClear(_) => "History cleared".into(),
         A::GameScore(d) => format!("{from} scored {} in {}", d.score, link("this game")),
         A::PaymentSent(d) => {
-            let amount = fill_amount_and_currency(d.amount, &d.currency, false);
+            let amount = serialize_string(&fill_amount_and_currency(d.amount, &d.currency, false));
             if d.recurring_used {
                 format!("You were charged {amount} via recurring payment")
             } else {
@@ -348,7 +348,7 @@ pub fn service_text(
         A::PaymentRefunded(d) => format!(
             "{} refunded back {}",
             peers.wrap_peer_name(d.peer_id),
-            fill_amount_and_currency(d.amount, &d.currency, false)
+            serialize_string(&fill_amount_and_currency(d.amount, &d.currency, false))
         ),
         A::GiftCredits(d) => {
             if d.amount.empty() || d.cost.is_empty() {

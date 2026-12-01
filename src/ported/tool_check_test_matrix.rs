@@ -5,9 +5,12 @@
 
 fn valid_leg_name(name: &str) -> bool {
     !name.is_empty()
+        && !name.starts_with('.')
+        && !name.ends_with('.')
+        && !name.contains("..")
         && name
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
 const LIVE_SKIPS: [&str; 10] = [
@@ -258,5 +261,14 @@ mod tests {
                 .is_some_and(|s| s.contains("missing, duplicate, or unexpected"))
         );
         Ok(())
+    }
+
+    #[test]
+    fn leg_names_allow_single_dots_and_reject_traversal() {
+        assert!(valid_leg_name("ubuntu-24.04"));
+        assert!(valid_leg_name("v1.0_x64"));
+        for bad in ["", ".", "..", ".hidden", "a..b", "a/b", "a\\b", "a."] {
+            assert!(!valid_leg_name(bad), "expected {bad:?} to be rejected");
+        }
     }
 }

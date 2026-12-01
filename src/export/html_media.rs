@@ -478,10 +478,23 @@ impl WrapBase {
     ) -> Result<String> {
         let mut presentation = rich_document_presentation(data);
         let thumb = &presentation.thumb.file.relative_path;
-        if !thumb.is_empty()
-            && !image_readable_with_budget(&base.join(thumb), self.context.image_budget)
-        {
-            presentation.thumb.file.relative_path.clear();
+        if !thumb.is_empty() {
+            let path = base.join(thumb);
+            let allowed = super::files::safe_relative_path(thumb) && {
+                #[cfg(unix)]
+                {
+                    base.canonicalize()
+                        .ok()
+                        .is_some_and(|root| super::thumbnail::contained_parent(&path, &root))
+                }
+                #[cfg(not(unix))]
+                {
+                    true
+                }
+            };
+            if !allowed || !image_readable_with_budget(&path, self.context.image_budget) {
+                presentation.thumb.file.relative_path.clear();
+            }
         }
         self.push_video_file_media(&presentation, base)
     }

@@ -32,15 +32,27 @@ fn verify(source: &Path) -> Result<(), ()> {
     {
         return Err(());
     }
-    for (name, expected) in manifest.sha256 {
-        let path = source.join(name);
-        if path.ancestors().any(|path| {
-            std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
-        }) {
-            return Err(());
+    verify_entries(source, &manifest.sha256)
+}
+fn verify_entries(source: &Path, entries: &BTreeMap<String, String>) -> Result<(), ()> {
+    for (name, expected) in entries {
+        let mut path = source.to_path_buf();
+        for component in Path::new(name).components() {
+            match component {
+                std::path::Component::Normal(part) => {
+                    path.push(part);
+                    if std::fs::symlink_metadata(&path)
+                        .is_ok_and(|meta| meta.file_type().is_symlink())
+                    {
+                        return Err(());
+                    }
+                }
+                std::path::Component::CurDir => {}
+                _ => return Err(()),
+            }
         }
-        let bytes = std::fs::read(path).map_err(|_| ())?;
-        if hex::encode(Sha256::digest(bytes)) != expected {
+        let bytes = std::fs::read(&path).map_err(|_| ())?;
+        if hex::encode(Sha256::digest(bytes)) != *expected {
             return Err(());
         }
     }
@@ -117,5 +129,40 @@ pub(super) fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
             file_log(Level::Error, format_args!("{message} exit_code={code}"));
             ExitCode::from(code)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verify_entries_rejects_traversal_absolute_and_symlinks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let source = dir.path().join("src");
+        let sub = source.join("sub");
+        std::fs::create_dir_all(&sub)?;
+        let inside = sub.join("ok.rs");
+        let outside = dir.path().join("outside.rs");
+        std::fs::write(&inside, b"ok")?;
+        std::fs::write(&outside, b"outside")?;
+        let ok_hash = hex::encode(Sha256::digest(b"ok"));
+        let out_hash = hex::encode(Sha256::digest(b"outside"));
+        let entry = |k: &str, v: &str| BTreeMap::from([(k.to_owned(), v.to_owned())]);
+        assert!(verify_entries(&source, &entry("sub/ok.rs", &ok_hash)).is_ok());
+        assert!(verify_entries(&source, &entry("../outside.rs", &out_hash)).is_err());
+        assert!(verify_entries(&source, &entry(&outside.to_string_lossy(), &out_hash)).is_err());
+        #[cfg(unix)]
+        {
+            let parent_link = dir.path().join("parent-link");
+            std::os::unix::fs::symlink(&source, &parent_link)?;
+            assert!(verify_entries(&parent_link, &entry("sub/ok.rs", &ok_hash)).is_ok());
+            std::os::unix::fs::symlink(&inside, source.join("link.rs"))?;
+            std::os::unix::fs::symlink(&sub, source.join("linkdir"))?;
+            assert!(verify_entries(&source, &entry("link.rs", &ok_hash)).is_err());
+            assert!(verify_entries(&source, &entry("linkdir/ok.rs", &ok_hash)).is_err());
+        }
+        Ok(())
     }
 }

@@ -480,3 +480,118 @@ fn rich_emoji(id: i64) -> RichText {
         ..Default::default()
     }
 }
+#[tokio::test]
+async fn unknown_size_download_enforces_media_size_limit() {
+    let d = tempfile::tempdir().unwrap();
+    let client = Fake::scripted(vec![], vec![Ok(vec![b'x'; 5])]);
+    let mut f = files(&client, d.path());
+    f.settings.media.size_limit = 4;
+    let mut file = File {
+        location: location(42, b"ref", "", false),
+        suggested_path: "photos/unknown.jpg".into(),
+        size: 0,
+        ..Default::default()
+    };
+    let origin = FileOrigin {
+        message_id: 1,
+        ..Default::default()
+    };
+    let err = f
+        .process_file_load(
+            "",
+            &mut file,
+            &origin,
+            &Message::default(),
+            MediaSettings::PHOTO,
+            0,
+            &DateContext::utc(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        FetchError::Local(export::ExportError::InvalidRecord)
+    ));
+    assert!(!d.path().join("photos/unknown.jpg").exists());
+}
+#[tokio::test]
+async fn finish_takeout_failure_aborts_writer() {
+    struct AbortSpy {
+        aborted: bool,
+        path: std::path::PathBuf,
+    }
+    impl export::ExportWriter for AbortSpy {
+        fn format(&self) -> export::Format {
+            export::Format::Html
+        }
+        fn start(&mut self, s: &Settings, _: &export::settings::Environment) -> export::Result<()> {
+            self.path = s.path.clone();
+            Ok(())
+        }
+        fn write_dialogs_start(
+            &mut self,
+            _: &export::model_dialogs::DialogsInfo,
+        ) -> export::Result<()> {
+            Ok(())
+        }
+        fn write_dialog_start(
+            &mut self,
+            _: &export::model_dialogs::DialogInfo,
+        ) -> export::Result<()> {
+            Ok(())
+        }
+        fn write_dialog_slice(&mut self, _: &MessagesSlice) -> export::Result<()> {
+            Ok(())
+        }
+        fn write_dialog_end(&mut self) -> export::Result<()> {
+            Ok(())
+        }
+        fn write_dialogs_end(&mut self) -> export::Result<()> {
+            Ok(())
+        }
+        fn finish(&mut self) -> export::Result<()> {
+            Ok(())
+        }
+        fn abort(&mut self) {
+            self.aborted = true;
+        }
+        fn main_file_path(&self) -> std::path::PathBuf {
+            self.path.clone()
+        }
+    }
+    let d = tempfile::tempdir().unwrap();
+    let client = Fake::scripted(
+        vec![
+            Ok(json!([{"_":"User","id":1,"is_self":true,"first_name":"Me"}])),
+            Err(rpc("COUNTRIES_UNAVAILABLE", 400)),
+            Ok(json!({"_":"Takeout","id":123})),
+            Ok(json!([])),
+            Ok(json!([{"_":"User","id":100,"first_name":"Peer","access_hash":5}])),
+            Ok(json!({"_":"Messages","messages":[],"chats":[],"users":[]})),
+            Err(FetchError::Transport),
+        ],
+        vec![],
+    );
+    let settings = Settings {
+        path: d.path().join("out"),
+        single_peer: Some(100),
+        single_peer_input: Some(json!({"_":"InputPeerUser","user_id":100,"access_hash":5})),
+        time_zone: Some("UTC".into()),
+        ..Default::default()
+    };
+    let mut writer = AbortSpy {
+        aborted: false,
+        path: std::path::PathBuf::new(),
+    };
+    let err = export::fetch::export_single_chat_with_date(
+        &client,
+        &settings,
+        &mut writer,
+        &export::settings::Environment::default(),
+        Some("2026-09-30"),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, FetchError::Transport));
+    assert!(writer.aborted);
+}

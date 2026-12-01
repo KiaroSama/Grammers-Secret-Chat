@@ -44,7 +44,14 @@ pub(crate) struct RuntimeRekey {
     pub(crate) pending_noop: bool,
     pub(crate) messages: u64,
     pub(crate) outgoing: u64,
+    pub(crate) prior_age: Duration,
     pub(crate) started: Instant,
+}
+
+impl RuntimeRekey {
+    pub(crate) fn elapsed_age(&self) -> Duration {
+        self.prior_age.saturating_add(self.started.elapsed())
+    }
 }
 
 impl Default for RuntimeRekey {
@@ -62,6 +69,7 @@ impl Default for RuntimeRekey {
             pending_noop: false,
             messages: 0,
             outgoing: 0,
+            prior_age: Duration::ZERO,
             started: Instant::now(),
         }
     }
@@ -90,7 +98,7 @@ impl SecretChat {
             && self.rekey.previous.is_none()
             && self.rekey.outgoing > 0
             && (self.rekey.messages > MESSAGE_TRIGGER
-                || self.rekey.started.elapsed() > Duration::from_secs(AGE_TRIGGER))
+                || self.rekey.elapsed_age() > Duration::from_secs(AGE_TRIGGER))
     }
 
     /// A pending-key packet can confirm a lost CommitKey; acknowledge it with Noop.
@@ -393,6 +401,7 @@ impl SecretChat {
         self.clear_rekey_exchange()?;
         self.rekey.confirmed = confirmed;
         self.rekey.accepted_exchange = accepted_exchange;
+        self.rekey.prior_age = Duration::ZERO;
         self.rekey.started = Instant::now();
         self.rekey.messages = 0;
         self.rekey.outgoing = 0;
@@ -404,7 +413,7 @@ impl SecretChat {
             .rekey
             .incoming_key_cutover
             .map_or(!self.gap_requested(), |cutover| self.in_seq_no() >= cutover);
-        if self.rekey.confirmed && preceding_gaps_filled {
+        if self.rekey.previous.is_some() && self.rekey.confirmed && preceding_gaps_filled {
             self.rekey.previous = None;
             self.rekey.incoming_key_cutover = None;
             self.rekey.accepted_exchange = None;
@@ -592,6 +601,35 @@ mod tests {
             serde_json::json!({"due":false,"may_abort":false,"keeps_previous":true})
         );
         assert!(exchange_id_contract()?);
+        Ok(())
+    }
+
+    #[test]
+    fn retire_previous_key_preserves_cutover_when_previous_already_none() -> Result<(), String> {
+        let mut chat = SecretChat::new(7, 8, 9, "owner", crate::protocol::ChatRole::Initiator);
+        chat.adopt_key(&[7; 256]).map_err(|e| e.to_string())?;
+        chat.rekey.previous = None;
+        chat.rekey.confirmed = true;
+        chat.rekey.incoming_key_cutover = Some(1);
+        chat.rekey.accepted_exchange = Some(42);
+        chat.retire_previous_key_if_settled();
+        assert_eq!(chat.rekey.incoming_key_cutover, Some(1));
+        assert_eq!(chat.rekey.accepted_exchange, Some(42));
+        Ok(())
+    }
+
+    #[test]
+    fn persisted_rekey_age_survives_exceeding_system_uptime() -> Result<(), String> {
+        const HUNDRED_YEARS: u64 = 365 * 86_400 * 100;
+        let mut chat = SecretChat::new(7, 8, 9, "owner", crate::protocol::ChatRole::Initiator);
+        chat.adopt_key(&[7; 256]).map_err(|e| e.to_string())?;
+        let mut rt = chat.export_runtime();
+        rt.outgoing = 1;
+        rt.messages = 1;
+        rt.rekey_age_seconds = HUNDRED_YEARS;
+        chat.import_runtime(&rt).map_err(|e| e.to_string())?;
+        assert!(chat.export_runtime().rekey_age_seconds >= HUNDRED_YEARS);
+        assert!(chat.rekey_due());
         Ok(())
     }
 }

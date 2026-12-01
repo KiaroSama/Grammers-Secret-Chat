@@ -136,6 +136,9 @@ fn complex(source: &[f64], average: f64, w: i64, mw: i64, sp: i64) -> Result<Vec
             .collect();
         attempts.push((counts, heights));
     };
+    if n > 12 {
+        return Ok(Vec::new());
+    }
     for a in 1..n {
         let b = n - a;
         if a <= 3 && b <= 3 {

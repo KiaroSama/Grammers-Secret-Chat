@@ -337,4 +337,52 @@ pub fn html_safety() {
         assert!(!html.contains("href="));
         assert!(!html.contains(target));
     }
+    let (sent_html, _) = service(
+        Action::PaymentSent(ActionPaymentSent {
+            currency: input.into(),
+            amount: 100,
+            recurring_init: false,
+            recurring_used: true,
+        }),
+        false,
+        0,
+    );
+    assert!(sent_html.contains(escaped));
+    assert!(!sent_html.contains("<script>"));
+    let (refund_html, _) = service(
+        Action::PaymentRefunded(ActionPaymentRefunded {
+            peer_id: 0,
+            currency: input.into(),
+            amount: 100,
+            transaction_id: String::new(),
+        }),
+        false,
+        0,
+    );
+    assert!(refund_html.contains(escaped));
+    assert!(!refund_html.contains("<script>"));
+    let oversized_group = grammers_secret_chat::export::html_layout::layout_media_group_geometry(
+        &[(400, 300); 20],
+        430,
+        100,
+        4,
+    )
+    .unwrap();
+    assert!(oversized_group.is_empty());
+    let callback_msg = Message {
+        inline_button_rows: vec![vec![HistoryMessageMarkupButton {
+            r#type: MarkupButtonType::Callback,
+            text: "copy".into(),
+            data: "a\rb\nc\u{2028}d\u{2029}e".as_bytes().to_vec(),
+            ..Default::default()
+        }]],
+        ..Default::default()
+    };
+    let button_html = WrapBase::default()
+        .push_inline_buttons(&callback_msg)
+        .unwrap();
+    assert!(button_html.contains("a\\rb\\nc\\u2028d\\u2029e"));
+    assert!(!button_html.contains('\r'));
+    assert!(!button_html.contains('\u{2028}'));
+    assert!(!button_html.contains('\u{2029}'));
 }

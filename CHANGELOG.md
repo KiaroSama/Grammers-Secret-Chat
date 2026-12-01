@@ -5,6 +5,29 @@ package by commit and reads this file before moving its pin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) with the pre-1.0 rule that a minor bump may break.
 
+## 0.8.1 - 2026-12-02
+
+### Fixed
+
+- Preserve `incoming_key_cutover` and `accepted_exchange` when `retire_previous_key_if_settled` runs with no previous key held.
+- Track persisted rekey age in a separate `prior_age` duration so ages larger than host uptime survive snapshot restore without resetting to zero.
+- Restrict `rekey::should_rekey` to `ChatState::Ready` chats so closed, requested, waiting, suspended, and in-progress rekey chats do not trigger rekeying.
+- Escape HTML metacharacters in `PaymentSent` and `PaymentRefunded` currency formatting, and escape `\r`, `\n`, U+2028, and U+2029 in `ShowTextCopied` inline button handlers.
+- Bound media-group album geometry layout to at most 12 items instead of running cubic loops that return an empty result.
+- Abort the export writer when `account.FinishTakeoutSession` fails after `run()` completes.
+- Allow single dots inside `check-test-matrix` leg names while rejecting leading dots, trailing dots, `..`, and path separators.
+- Reject non-zero `failed`, `ignored`, `measured`, or `filtered` doctest counts and individual `ignored` doctest lines in `matrix-evidence`.
+- Remove a stray `0x08` control byte from `README.md`.
+
+### Security
+
+- Use constant-time comparison for `AuthorizationBinding` and Grammers transport authorization-key tags, and zeroize cached transport authorization tags on drop.
+- Scope `export_saved_records` attachments to the configured `source_folder` root, refuse symlinks (file leaves and intermediate directories), and copy through a regular-file, size-bounded staged handle.
+- Validate `safe_relative_path` and Unix parent containment before reading rich video thumbnails in `push_rich_video_media`.
+- Enforce `Settings::media.size_limit` per downloaded chunk in `LazyFile` (and `MAX_FILE_SIZE` in `GrammersExportClient::download`) even when server metadata reports size `0`.
+- Reject path traversal, absolute paths, and symlink components when verifying `prepare-sdk` upstream manifest entries.
+- Verify signed Windows release archive signatures against the pinned `docs/signing/publisher.json` public key in `.github/workflows/rust.yml`.
+
 ## 0.8.0 - 2026-12-01
 
 ### Changed

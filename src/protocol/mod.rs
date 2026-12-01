@@ -292,6 +292,7 @@ impl SecretChat {
         self.active_key = Some(KeySlot(buf));
         self.key_lifecycle = KeyLifecycleState::Active { fingerprint };
         self.state = ChatState::Ready;
+        self.rekey.prior_age = std::time::Duration::ZERO;
         self.rekey.started = std::time::Instant::now();
         Ok(fingerprint)
     }

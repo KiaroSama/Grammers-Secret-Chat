@@ -91,7 +91,13 @@ fn button_onclick(button: &HistoryMessageMarkupButton) -> String {
     );
     format!(
         "return ShowTextCopied('{}');",
-        content.replace('\\', "\\\\").replace('\'', "\\'")
+        content
+            .replace('\\', "\\\\")
+            .replace('\'', "\\'")
+            .replace('\r', "\\r")
+            .replace('\n', "\\n")
+            .replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029")
     )
 }
 fn append(output: &mut Vec<u8>, value: impl AsRef<[u8]>) {

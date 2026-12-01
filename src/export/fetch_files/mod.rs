@@ -282,7 +282,10 @@ impl<'a, C: ExportClient> MessageFiles<'a, C> {
         }
         let relative = prepare_relative_path(&self.settings.path, &file.suggested_path);
         if !file.content.is_empty() {
-            let mut target = LazyFile::staged(self.settings.path.join(&relative));
+            let mut target = LazyFile::staged_with_limit(
+                self.settings.path.join(&relative),
+                self.settings.media.size_limit,
+            );
             target.write(&file.content)?;
             target.finish()?;
             file.relative_path = relative.clone();
@@ -307,7 +310,7 @@ impl<'a, C: ExportClient> MessageFiles<'a, C> {
     ) -> FetchResult<String> {
         let mut location = file.location.clone();
         let path = self.settings.path.join(&relative);
-        let mut target = LazyFile::staged(&path);
+        let mut target = LazyFile::staged_with_limit(&path, self.settings.media.size_limit);
         let mut refreshes = 0;
         loop {
             match self
@@ -343,7 +346,7 @@ impl<'a, C: ExportClient> MessageFiles<'a, C> {
                     };
                     location = fresh;
                     target.close();
-                    target = LazyFile::staged(&path);
+                    target = LazyFile::staged_with_limit(&path, self.settings.media.size_limit);
                 }
             }
         }

@@ -114,12 +114,16 @@ pub fn export_saved_records(
         return Err(ExportError::InvalidOptions);
     }
     let destination = resolve_path(destination)?;
-    if let Some(source) = source_folder {
-        let source = resolve_path(source)?;
-        if destination.starts_with(&source) || source.starts_with(&destination) {
-            return Err(ExportError::InvalidOptions);
+    let source_root = match source_folder {
+        Some(source) => {
+            let source = resolve_path(source)?;
+            if destination.starts_with(&source) || source.starts_with(&destination) {
+                return Err(ExportError::InvalidOptions);
+            }
+            Some(source)
         }
-    }
+        None => None,
+    };
     let mut settings = options.clone();
     settings.path = destination;
     let mut writer: Box<dyn ExportWriter> = match settings.format {
@@ -130,13 +134,15 @@ pub fn export_saved_records(
             Box::new(JsonWriter::new()),
         )),
     };
-    export_saved_chat(
+    export_saved_chat_scoped(
         records,
         &settings,
         writer.as_mut(),
         own,
         peer,
         &Environment::default(),
+        source_root.as_deref(),
+        copy_regular_bounded,
     )
     .map_err(|_| ExportError::Filesystem)
 }
@@ -148,18 +154,15 @@ pub fn export_saved_chat(
     peer: &User,
     environment: &Environment,
 ) -> Result<ExportResult> {
-    export_saved_chat_with_copier(
+    export_saved_chat_scoped(
         records,
         options,
         writer,
         own,
         peer,
         environment,
-        |source, target| {
-            fs::copy(source, target)
-                .map(|_| ())
-                .map_err(|_| ExportError::Filesystem)
-        },
+        None,
+        copy_regular_bounded,
     )
 }
 /// Copier injection supports applications with encrypted archive file providers; no source is removed.
@@ -171,6 +174,92 @@ pub fn export_saved_chat_with_copier(
     peer: &User,
     environment: &Environment,
     mut copier: impl FnMut(&Path, &Path) -> Result<()>,
+) -> Result<ExportResult> {
+    export_saved_chat_scoped(
+        records,
+        options,
+        writer,
+        own,
+        peer,
+        environment,
+        None,
+        move |source, target, _| copier(source, target),
+    )
+}
+fn allowed_source(source: &Path, output_root: &Path, source_root: Option<&Path>) -> bool {
+    let Ok(metadata) = fs::symlink_metadata(source) else {
+        return false;
+    };
+    if !metadata.file_type().is_file() {
+        return false;
+    }
+    let Ok(resolved) = resolve_path(source) else {
+        return false;
+    };
+    if resolved.starts_with(output_root) {
+        return false;
+    }
+    let Some(root) = source_root else {
+        return true;
+    };
+    let (Ok(canon_root), Ok(canon_source)) = (fs::canonicalize(root), fs::canonicalize(source))
+    else {
+        return false;
+    };
+    if !canon_source.starts_with(&canon_root) {
+        return false;
+    }
+    let Ok(abs_source) = std::path::absolute(source) else {
+        return false;
+    };
+    let mut current = PathBuf::new();
+    for component in abs_source.components() {
+        current.push(component);
+        if current
+            .parent()
+            .and_then(|parent| fs::canonicalize(parent).ok())
+            .is_some_and(|parent| parent.starts_with(&canon_root))
+            && fs::symlink_metadata(&current).is_ok_and(|meta| meta.file_type().is_symlink())
+        {
+            return false;
+        }
+    }
+    true
+}
+fn copy_regular_bounded(source: &Path, target: &Path, limit: u64) -> Result<()> {
+    use std::io::Read;
+    let file =
+        crate::storage_file::open_regular_read(source).map_err(|_| ExportError::Filesystem)?;
+    let mut reader = file.take(limit.saturating_add(1));
+    let parent = target.parent().ok_or(ExportError::Filesystem)?;
+    let mut staged = tempfile::Builder::new()
+        .prefix(".ksc-saved-")
+        .tempfile_in(parent)
+        .map_err(|_| ExportError::Filesystem)?;
+    let copied =
+        std::io::copy(&mut reader, staged.as_file_mut()).map_err(|_| ExportError::Filesystem)?;
+    if copied > limit {
+        return Err(ExportError::Filesystem);
+    }
+    staged
+        .as_file()
+        .sync_all()
+        .map_err(|_| ExportError::Filesystem)?;
+    staged
+        .persist(target)
+        .map_err(|_| ExportError::Filesystem)?;
+    Ok(())
+}
+#[allow(clippy::too_many_arguments)]
+fn export_saved_chat_scoped(
+    records: &[Value],
+    options: &Settings,
+    writer: &mut dyn ExportWriter,
+    own: &User,
+    peer: &User,
+    environment: &Environment,
+    source_root: Option<&Path>,
+    mut copier: impl FnMut(&Path, &Path, u64) -> Result<()>,
 ) -> Result<ExportResult> {
     let mut settings = options.clone();
     settings.single_peer = Some(peer.id);
@@ -184,10 +273,7 @@ pub fn export_saved_chat_with_copier(
     let output_root = resolve_path(&settings.path)?;
     // Snapshot source eligibility before a writer creates its own output or
     // assets. A missing attachment must never become generated export media.
-    sources.retain(|_, source| {
-        fs::metadata(source.as_path()).is_ok_and(|metadata| metadata.is_file())
-            && resolve_path(source.as_path()).is_ok_and(|source| !source.starts_with(&output_root))
-    });
+    sources.retain(|_, source| allowed_source(source.as_path(), &output_root, source_root));
     let mut peers = BTreeMap::new();
     peers.insert(own.id, Peer::User(PeerUser::from(own)));
     peers.insert(peer.id, Peer::User(PeerUser::from(peer)));
@@ -239,7 +325,7 @@ fn copy_files(
     messages: &mut [Message],
     sources: &BTreeMap<i64, PathBuf>,
     s: &Settings,
-    copier: &mut impl FnMut(&Path, &Path) -> Result<()>,
+    copier: &mut impl FnMut(&Path, &Path, u64) -> Result<()>,
 ) -> Result<usize> {
     let mut copied = 0;
     for message in messages {
@@ -258,9 +344,9 @@ fn copy_files(
         }
         let source = sources.get(&message.id);
         let Some((source, metadata)) = source.and_then(|path| {
-            fs::metadata(path)
+            fs::symlink_metadata(path)
                 .ok()
-                .filter(|m| m.is_file())
+                .filter(|m| m.file_type().is_file())
                 .map(|metadata| (path, metadata))
         }) else {
             file.skip_reason = SkipReason::Unavailable;
@@ -281,7 +367,7 @@ fn copy_files(
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|_| ExportError::Filesystem)?;
         }
-        copier(source, &target)?;
+        copier(source, &target, s.media.size_limit)?;
         file.relative_path = relative;
         copied += 1;
     }

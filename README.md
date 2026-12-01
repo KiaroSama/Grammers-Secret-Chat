@@ -44,7 +44,7 @@ Add the crate to a Rust application by Git tag or commit:
 
 ```toml
 [dependencies]
-grammers-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.8.0" }
+grammers-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.8.1" }
 ```
 
 Import the library as `grammers_secret_chat`. Read the [integration and upgrade boundaries](docs/integration-boundaries.md) before opening an existing `v1` store.
@@ -61,7 +61,7 @@ Import the library as `grammers_secret_chat`. Read the [integration and upgrade 
 
 Starting with `v0.8.0`, [release archives](https://github.com/KiaroSama/Grammers-Secret-Chat/releases) contain one maintenance executable per target: Windows x64 and arm64, and Linux x64 and arm64. Verify the archive checksum and RSA-SHA256 signatures against [the publisher record](docs/signing/publisher.json) before installing the executable as `bin/grammers-secret-chat.exe` on Windows or `bin/grammers-secret-chat` on Linux. The library does not require this executable.
 
-Run `bin/grammers-secret-chat <subcommand> --help` on Linux or `.in\grammers-secret-chat.exe <subcommand> --help` in PowerShell for command options:
+Run `bin/grammers-secret-chat <subcommand> --help` on Linux or `.\bin\grammers-secret-chat.exe <subcommand> --help` in PowerShell for command options:
 
 | Subcommand | Purpose |
 | --- | --- |

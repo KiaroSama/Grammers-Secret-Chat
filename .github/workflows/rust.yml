@@ -568,9 +568,15 @@ jobs:
             $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
             $sig = $rsa.SignData($bytes, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
             [IO.File]::WriteAllBytes("$dest.sig", $sig)
-            $pubRsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
-            if (-not $pubRsa.VerifyData($bytes, $sig, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)) {
-              throw 'Signature verification failed'
+            $pubPem = (Get-Content -Raw 'docs/signing/publisher.json' | ConvertFrom-Json).public_key_pem
+            $pubRsa = [System.Security.Cryptography.RSA]::Create()
+            try {
+              $pubRsa.ImportFromPem($pubPem)
+              if (-not $pubRsa.VerifyData($bytes, $sig, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)) {
+                throw 'Signature verification failed'
+              }
+            } finally {
+              $pubRsa.Dispose()
             }
             $hash = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant()
             [IO.File]::WriteAllText("$dest.sha256", "$hash *$archive`n", [Text.ASCIIEncoding]::new())

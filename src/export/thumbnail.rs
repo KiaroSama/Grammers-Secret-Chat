@@ -84,7 +84,7 @@ pub(super) fn decode_image(
 }
 
 #[cfg(unix)]
-fn contained_parent(path: &Path, root: &Path) -> bool {
+pub(super) fn contained_parent(path: &Path, root: &Path) -> bool {
     path.parent()
         .and_then(|parent| parent.canonicalize().ok())
         .is_some_and(|parent| parent.starts_with(root))

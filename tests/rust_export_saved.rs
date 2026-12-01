@@ -533,3 +533,76 @@ fn date_range_reaches_native_writer() {
         serde_json::from_slice(&fs::read(empty.path.join("result.json")).unwrap()).unwrap();
     assert!(value["messages"].as_array().unwrap().is_empty());
 }
+#[test]
+fn saved_export_scopes_sources_to_archive_root_and_rejects_symlinks_and_oversized() {
+    let d = tempfile::tempdir().unwrap();
+    let archive_root = d.path().join("archive");
+    let sub = archive_root.join("media");
+    fs::create_dir_all(&sub).unwrap();
+    let inside_ok = sub.join("ok.jpg");
+    let inside_big = sub.join("big.jpg");
+    let outside = d.path().join("outside.jpg");
+    fs::write(&inside_ok, b"1234").unwrap();
+    fs::write(&inside_big, b"0123456789abcdef").unwrap();
+    fs::write(&outside, b"leak").unwrap();
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut rows = vec![
+        photo_row(1, BASE, Some(&inside_ok), 4),
+        photo_row(2, BASE + 10, Some(&outside), 4),
+        photo_row(3, BASE + 20, Some(&inside_big), 1),
+    ];
+    #[cfg(unix)]
+    {
+        let link_file = archive_root.join("link.jpg");
+        let link_dir = archive_root.join("linkdir");
+        std::os::unix::fs::symlink(&inside_ok, &link_file).unwrap();
+        std::os::unix::fs::symlink(&sub, &link_dir).unwrap();
+        rows.push(photo_row(4, BASE + 30, Some(&link_file), 4));
+        rows.push(photo_row(5, BASE + 40, Some(&link_dir.join("ok.jpg")), 4));
+    }
+    let (own, peer) = users();
+    let mut s = options(&d.path().join("out"));
+    s.format = Format::Json;
+    s.media.size_limit = 8;
+    let res = export_saved_records(
+        &rows,
+        &d.path().join("out"),
+        &own,
+        &peer,
+        &s,
+        Some(&archive_root),
+    )
+    .unwrap();
+    assert_eq!(res.files, 1);
+    let data: Value =
+        serde_json::from_slice(&fs::read(res.path.join("result.json")).unwrap()).unwrap();
+    let msgs = data["messages"].as_array().unwrap();
+    assert!(
+        msgs[0]["photo"]
+            .as_str()
+            .is_some_and(|p| p.starts_with("photos/"))
+    );
+    assert!(
+        msgs[1]["photo"]
+            .as_str()
+            .is_some_and(|p| p.contains("File unavailable"))
+    );
+    assert!(
+        msgs[2]["photo"]
+            .as_str()
+            .is_some_and(|p| p.contains("exceeds"))
+    );
+    #[cfg(unix)]
+    {
+        assert!(
+            msgs[3]["photo"]
+                .as_str()
+                .is_some_and(|p| p.contains("File unavailable"))
+        );
+        assert!(
+            msgs[4]["photo"]
+                .as_str()
+                .is_some_and(|p| p.contains("File unavailable"))
+        );
+    }
+}

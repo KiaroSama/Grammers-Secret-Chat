@@ -48,7 +48,8 @@ pub fn select_key(chat: &Chat, fingerprint: i64) -> Option<&SharedKey> {
         .find(|key| key.fingerprint() == fingerprint)
 }
 pub fn should_rekey(chat: &Chat, now: u64) -> bool {
-    chat.exchange.is_none()
+    chat.state == ChatState::Ready
+        && chat.exchange.is_none()
         && chat.previous_key.is_none()
         && chat.messages_since_rekey > 0
         && (chat.messages_since_rekey > MESSAGE_TRIGGER
@@ -242,5 +243,26 @@ pub fn handle(chat: &mut Chat, action: &Action, effects: &mut Effects, now: u64)
             Ok(true)
         }
         _ => Ok(false),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_rekey_requires_ready_chat_state() {
+        for (state, expected) in [
+            (ChatState::Ready, true),
+            (ChatState::Requested, false),
+            (ChatState::Waiting, false),
+            (ChatState::Rekeying, false),
+            (ChatState::Suspended, false),
+            (ChatState::Closed, false),
+        ] {
+            let mut chat = Chat::new(1, 2, 3, true, state);
+            chat.messages_since_rekey = MESSAGE_TRIGGER + 1;
+            assert_eq!(should_rekey(&chat, AGE_TRIGGER + 1), expected);
+        }
     }
 }

@@ -1464,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "grammers-secret-chat"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "aes",
  "aes-gcm",

@@ -107,6 +107,9 @@ pub async fn export_single_chat_with_date<C: ExportClient>(
     } else {
         Ok(())
     };
+    if result.is_err() || finish.is_err() {
+        writer.abort();
+    }
     result?;
     finish?;
     Ok(ExportResult {

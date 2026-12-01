@@ -78,6 +78,8 @@ pub struct LazyFile {
     handle: Option<LazyHandle>,
     staged: bool,
     finished: bool,
+    max_bytes: Option<u64>,
+    written: u64,
 }
 enum LazyHandle {
     Direct(fs::File),
@@ -98,6 +100,8 @@ impl LazyFile {
             handle: None,
             staged: false,
             finished: false,
+            max_bytes: None,
+            written: 0,
         }
     }
     pub(super) fn staged(path: impl Into<PathBuf>) -> Self {
@@ -106,15 +110,29 @@ impl LazyFile {
             ..Self::new(path)
         }
     }
+    pub(super) fn staged_with_limit(path: impl Into<PathBuf>, limit: u64) -> Self {
+        Self {
+            max_bytes: Some(limit),
+            ..Self::staged(path)
+        }
+    }
     pub(crate) fn begin_staged(&mut self) -> Result<()> {
         if self.handle.is_some() {
             return Err(ExportError::WriterState);
         }
         self.staged = true;
         self.finished = false;
+        self.written = 0;
         Ok(())
     }
     pub fn write(&mut self, data: &[u8]) -> Result<usize> {
+        let next = self
+            .written
+            .checked_add(u64::try_from(data.len()).map_err(|_| ExportError::InvalidRecord)?)
+            .ok_or(ExportError::InvalidRecord)?;
+        if self.max_bytes.is_some_and(|limit| next > limit) {
+            return Err(ExportError::InvalidRecord);
+        }
         if self.handle.is_none() {
             let parent = self
                 .path
@@ -147,6 +165,7 @@ impl LazyFile {
             .file()
             .write_all(data)
             .map_err(|_| ExportError::Filesystem)?;
+        self.written = next;
         Ok(data.len())
     }
     pub fn finish(&mut self) -> Result<()> {
@@ -170,5 +189,6 @@ impl LazyFile {
     }
     pub fn close(&mut self) {
         self.handle = None;
+        self.written = 0;
     }
 }

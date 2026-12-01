@@ -36,7 +36,7 @@ pub(super) async fn query_authorization(client: &Client) -> Result<Authorization
         .map_err(|_| invalid())?;
     if !(1..=1000).contains(&config.this_dc)
         || config.this_dc != before.0
-        || authorization_key_snapshot(client)? != before
+        || !super::same_key_snapshot(authorization_key_snapshot(client)?, before)
     {
         return Err(invalid());
     }
