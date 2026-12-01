@@ -1,3 +1,4 @@
+use kiaro_secret_chat::errors::SecretChatError;
 use kiaro_secret_chat::ported::schema_secret_tl;
 use kiaro_secret_chat::protocol::{
     ChatRole, ChatState, SecretChat, decrypt_frame, encrypt_frame, wrap_frame,
@@ -456,7 +457,14 @@ fn buffered_wrapper_layer_neighbors_are_checked_in_both_directions() {
 
 #[test]
 fn invalid_wrapper_header_does_not_turn_ignored_bytes_into_a_fatal_counter_error() {
-    for (random_length, layer) in [(14, 73), (31, 45)] {
+    for (random_length, layer, expected_reason) in [
+        (14, 73, "the wrapper contains fewer than 15 random bytes"),
+        (
+            31,
+            45,
+            "the message announces a layer below the documented minimum",
+        ),
+    ] {
         let mut bob = ready_chat(ChatRole::Acceptor);
         let body = schema_secret_tl::encode_object(json!({"id":0x1be31789_u32,"fields":{
             "random_bytes":{"hex":"07".repeat(random_length)},"layer":layer,
@@ -465,7 +473,11 @@ fn invalid_wrapper_header_does_not_turn_ignored_bytes_into_a_fatal_counter_error
         }}))
         .unwrap();
         let invalid = encrypt_frame(&INITIAL_KEY, &hex::decode(body).unwrap(), 0).unwrap();
-        assert!(bob.receive_encrypted_frames(&invalid).is_err());
+        assert!(matches!(
+            bob.receive_encrypted_frames(&invalid),
+            Err(SecretChatError::MessageRejected { chat_id: Some(7), reason })
+                if reason == expected_reason
+        ));
         assert_eq!(bob.state(), ChatState::Ready);
         assert_eq!(bob.in_seq_no(), 0);
     }

@@ -3,6 +3,7 @@ mod header;
 use crate::error::{Error, Result};
 use crate::{Deserializable, crypto::random_bytes, enums, types};
 use grammers_tl_types::deserialize::Cursor;
+pub(crate) use header::inspect_header_with_reason;
 pub use header::{Header, inspect_header};
 pub const INITIAL_REMOTE_LAYER: i32 = 46;
 pub const MIN_LAYER: i32 = 73;

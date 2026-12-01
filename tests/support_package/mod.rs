@@ -162,6 +162,7 @@ fn build() -> Installed {
         "Cargo.toml",
         "Cargo.lock",
         "build.rs",
+        "rust-toolchain.toml",
         "README.md",
         "LICENSE",
         "NOTICE",

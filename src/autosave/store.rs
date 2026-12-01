@@ -127,6 +127,16 @@ impl AutoSave {
             None => EncryptedRecords::refuse_plaintext(root),
         }
     }
+    fn check_plaintext_configured_root(root: &Path) -> Result<()> {
+        match EncryptedRecords::refuse_plaintext(root) {
+            // A regular file cannot contain an encrypted marker or receive archive writes.
+            Err(Error::Storage) if fs::symlink_metadata(root).is_ok_and(|meta| meta.is_file()) => {
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
     /// Resolve paths when settings are installed; changing cwd cannot redirect a copy.
     pub fn load(setting: Option<Value>, default: Option<&Path>) -> Result<(Self, Option<Value>)> {
         if let Some(setting) = setting {
@@ -147,7 +157,7 @@ impl AutoSave {
                 return Err(Error::Authorization);
             }
             if let Some(path) = &saved_in {
-                EncryptedRecords::refuse_plaintext(path)?;
+                Self::check_plaintext_configured_root(path)?;
             }
             Ok((
                 Self {
@@ -181,7 +191,7 @@ impl AutoSave {
     pub fn enabled(folder: &Path) -> Result<(Self, Value)> {
         let path = std::path::absolute(folder).map_err(|_| Error::Storage)?;
         let setting = json!({"folder":path.to_str().ok_or(Error::Storage)?,"on":true});
-        EncryptedRecords::refuse_plaintext(&path)?;
+        Self::check_plaintext_configured_root(&path)?;
         Ok((
             Self {
                 folder: Some(path.clone()),

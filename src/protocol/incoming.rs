@@ -15,8 +15,8 @@ pub(super) struct PendingFrame {
 }
 
 impl PendingFrame {
-    pub(super) fn new(body: Zeroizing<Vec<u8>>) -> crate::error::Result<Self> {
-        let header = framing::inspect_header(&body)?;
+    pub(super) fn new(body: Zeroizing<Vec<u8>>) -> Result<Self, &'static str> {
+        let header = framing::inspect_header_with_reason(&body)?;
         Ok(Self { body, header })
     }
 }
@@ -144,8 +144,7 @@ impl SecretChat {
         if self.authenticated_replay(&body, fingerprint)? {
             return Ok(Vec::new());
         }
-        let mut pending =
-            PendingFrame::new(body).map_err(|_| rejected("the message could not be parsed"))?;
+        let mut pending = PendingFrame::new(body).map_err(rejected)?;
         let mut wrapper = match framing::unwrap(&pending.body) {
             Ok(wrapper) => wrapper,
             Err(error) => {

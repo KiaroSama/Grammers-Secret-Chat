@@ -332,9 +332,13 @@ fn transient_marker_refusals_match_between_memory_and_file_storage() {
     let memory = MemoryStorage::new(OWNER).unwrap();
     let file = FileStorage::open(directory.path().join("markers.enc"), STORE_KEY, OWNER).unwrap();
     for store in [&memory as &dyn SecretChatStore, &file] {
-        for invalid in [i32::MIN, -1, 0] {
-            assert!(store.mark_transient_suspended(invalid).is_err());
-            assert!(!store.is_transient_suspended(invalid).unwrap());
+        assert!(store.mark_transient_suspended(0).is_err());
+        assert!(!store.is_transient_suspended(0).unwrap());
+        for id in [i32::MIN, -1] {
+            assert!(!store.is_transient_suspended(id).unwrap());
+            store.mark_transient_suspended(id).unwrap();
+            assert!(store.is_transient_suspended(id).unwrap());
+            assert!(store.mark_transient_suspended(id).is_err());
         }
         store
             .save(

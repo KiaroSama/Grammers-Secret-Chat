@@ -62,6 +62,7 @@ fn build() -> Harness {
         "Cargo.toml",
         "Cargo.lock",
         "build.rs",
+        "rust-toolchain.toml",
         "README.md",
         "LICENSE",
         "NOTICE",

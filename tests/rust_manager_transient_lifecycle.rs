@@ -4,7 +4,6 @@ mod support;
 #[path = "support_manager/transient.rs"]
 mod transient;
 use kiaro_secret_chat::{
-    chat::ChatState,
     custody::{ProtectedFileStorage, TransientLimits, TransientStorage},
     manager::{Options, SecretChatManager},
     storage::Storage,

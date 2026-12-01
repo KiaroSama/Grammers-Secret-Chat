@@ -94,8 +94,9 @@ impl DhConfig {
         output[start..].to_vec()
     }
     pub fn shared_key(&self, peer: &[u8], secret: &SecretExponent) -> Result<SharedKey> {
-        self.check_peer(peer)?;
-        let base = BoxedUint::from_be_slice(peer, 2048).map_err(|_| Error::PeerValue)?;
+        let peer = self.check_peer(peer)?;
+        let base =
+            BoxedUint::from_be_slice(&peer.to_bytes_be(), 2048).map_err(|_| Error::PeerValue)?;
         let output = modexp_2048(base, secret.expose(), &self.monty);
         SharedKey::from_slice(&output[..])
     }
