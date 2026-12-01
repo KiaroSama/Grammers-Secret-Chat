@@ -122,5 +122,9 @@ fn link_validation_preserves_qurl_normalization_and_refuses_encoded_controls() {
         Ok(Some("mailto:a@example.test".into()))
     );
     assert_eq!(safe_http_href("mailto:a@example.test".into()), Ok(None));
-    assert_eq!(desktop::safe_message_href("mailto:a@example.test"), None);
+    assert_eq!(
+        desktop::safe_message_href("mailto:a@example.test"),
+        Some("mailto:a@example.test".into())
+    );
+    assert_eq!(desktop::safe_http_href("mailto:a@example.test"), None);
 }

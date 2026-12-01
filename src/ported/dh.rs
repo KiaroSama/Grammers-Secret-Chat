@@ -62,8 +62,13 @@ fn residue(g: &BigInt, p: &BigInt) -> bool {
         return false;
     };
     if p.sign() == num_bigint::Sign::Minus {
-        let positive = ((p % 840u32) + 840u32) % 840u32;
-        crate::dh::generator_is_quadratic_residue(g, positive.magnitude())
+        let rem = p.magnitude() % 840u32;
+        let positive = if rem == BigUint::default() {
+            rem
+        } else {
+            BigUint::from(840u32) - rem
+        };
+        crate::dh::generator_is_quadratic_residue(g, &positive)
     } else {
         crate::dh::generator_is_quadratic_residue(g, p.magnitude())
     }

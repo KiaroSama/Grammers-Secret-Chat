@@ -67,10 +67,8 @@ fn safe_href(value: &str, message: bool, legacy: bool) -> Option<String> {
     }
     let scheme = url.scheme.as_deref()?;
     let web = matches!(scheme, "http" | "https");
-    // The managed and legacy entry points allow non-web schemes on opposite surfaces.
-    let allow_non_web = legacy == message;
     if !url.valid
-        || (!web && (!allow_non_web || !matches!(scheme, "mailto" | "tel" | "tg")))
+        || (!web && !(message && matches!(scheme, "mailto" | "tel" | "tg")))
         || (web && url.host.as_deref().unwrap_or("").is_empty())
     {
         return None;
