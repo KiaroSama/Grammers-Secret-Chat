@@ -171,8 +171,8 @@ fn ported_json_date_preserves_system_local_timestamp_and_rejects_out_of_range() 
         );
         assert_eq!(serialize_date(seconds).unwrap(), expected.into_bytes());
     }
-    let error = "OSError: [Errno 22] Invalid argument".to_owned();
-    assert_eq!(serialize_date(i64::MAX), Err(error.clone()));
+    let error = "OSError: [Errno 22] Invalid argument";
+    assert_eq!(serialize_date(i64::MAX).unwrap_err(), error);
     #[cfg(windows)]
-    assert_eq!(serialize_date(-1), Err(error));
+    assert_eq!(serialize_date(-1).unwrap_err(), error);
 }

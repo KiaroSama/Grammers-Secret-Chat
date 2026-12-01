@@ -1,12 +1,12 @@
 use kiaro_secret_chat::{
     Serializable, enums,
     manager::{Event, MessageReceived, SendFileOptions},
-    media::{FileSource, MediaKind, MediaReference, Metadata},
+    media::{self, FileSource, MediaKind, MediaReference, Metadata},
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
-use super::support::{Manager, World, established, pump};
+use super::support::{Manager, World, established, peer, pump};
 
 pub(super) fn jpeg() -> Vec<u8> {
     let mut data = vec![255, 216, 255, 224];

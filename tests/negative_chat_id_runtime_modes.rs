@@ -166,12 +166,11 @@ async fn strong_manager_ingests_and_applies_negative_chat_id_stream() {
     )
     .await
     .unwrap();
-    let ingress = DurableIngressController::open(
+    let ingress = DurableIngressController::new(
         OWNER,
         EncryptedIngressStore::open(dir.path().join("ingress"), STORE_KEY).unwrap(),
         IngressLimits::default(),
-    )
-    .unwrap();
+    );
     let strong = StrongSecretChatManager::new(persistent, ingress).unwrap();
     for id in IDS {
         strong.register_and_persist(record(id)).await.unwrap();

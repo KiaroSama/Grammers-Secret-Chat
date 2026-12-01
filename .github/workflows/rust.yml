@@ -13,6 +13,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
   CARGO_INCREMENTAL: '0'
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 concurrency:
   group: rust-${{ github.workflow }}-${{ github.ref }}

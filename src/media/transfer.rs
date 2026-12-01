@@ -200,7 +200,7 @@ mod tests {
     async fn ram_download_refuses_oversized_declared_media_before_request() -> Result<()> {
         let pool = grammers_mtsender::SenderPool::new(Arc::new(MemorySession::default()), 123);
         let client = Client::new(pool.handle.clone());
-        let key = FileKey::new(&[4; 32], &[8; 32])?;
+        let key = FileKey::generate()?;
         let size = i64::MAX;
         let media = types::DecryptedMessageMediaDocument {
             thumb: Vec::new(),

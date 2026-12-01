@@ -7,7 +7,7 @@ use kiaro_secret_chat::{
     protocol::{ChatRole, SecretChat, encrypt_frame, wrap_frame},
     types,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 const KEY: [u8; 256] = [7; 256];
 

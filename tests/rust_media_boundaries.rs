@@ -299,7 +299,7 @@ async fn forward_retains_exact_server_handle_after_confirmation() {
         id: source.file.as_ref().unwrap().id,
         access_hash: source.file.as_ref().unwrap().access_hash,
     });
-    assert_eq!(row.file.unwrap(), expected.to_bytes());
+    assert_eq!(row.file.as_deref().unwrap(), expected.to_bytes().as_slice());
 }
 #[tokio::test]
 async fn sent_file_retains_confirmed_server_handle_for_resend() {
@@ -323,7 +323,7 @@ async fn sent_file_retains_confirmed_server_handle_for_resend() {
         id: file_id,
         access_hash: 99,
     });
-    assert_eq!(row.file.unwrap(), expected.to_bytes());
+    assert_eq!(row.file.as_deref().unwrap(), expected.to_bytes().as_slice());
     assert!(!row.pending);
 }
 fn lower_layer(store: &TestStorage, id: i32) {

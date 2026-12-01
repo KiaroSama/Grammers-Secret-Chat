@@ -525,29 +525,6 @@ fn publish_media_with(
     Ok(path)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn write_media_atomic_falls_back_to_create_new_when_hard_link_unsupported() -> io::Result<()> {
-        let directory = tempfile::tempdir()?;
-        let occupied = directory.path().join("media.bin");
-        fs::write(&occupied, b"original")?;
-        let path = publish_media_with(
-            directory.path(),
-            "media.bin",
-            |file| file.write_all(b"download"),
-            |_, _| Err(io::ErrorKind::Unsupported.into()),
-        )?;
-        assert_eq!(path, directory.path().join("media (1).bin"));
-        assert_eq!(fs::read(occupied)?, b"original");
-        assert_eq!(fs::read(path)?, b"download");
-        assert_eq!(directory.path().read_dir()?.count(), 2);
-        Ok(())
-    }
-}
-
 fn random_32() -> Result<Zeroizing<[u8; 32]>, SecretChatError> {
     let mut bytes = Zeroizing::new([0; 32]);
     random_fill(&mut bytes[..])?;
@@ -574,5 +551,28 @@ fn message_rejected(reason: &str) -> SecretChatError {
     SecretChatError::MessageRejected {
         chat_id: None,
         reason: reason.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_media_atomic_falls_back_to_create_new_when_hard_link_unsupported() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let occupied = directory.path().join("media.bin");
+        fs::write(&occupied, b"original")?;
+        let path = publish_media_with(
+            directory.path(),
+            "media.bin",
+            |file| file.write_all(b"download"),
+            |_, _| Err(io::ErrorKind::Unsupported.into()),
+        )?;
+        assert_eq!(path, directory.path().join("media (1).bin"));
+        assert_eq!(fs::read(occupied)?, b"original");
+        assert_eq!(fs::read(path)?, b"download");
+        assert_eq!(directory.path().read_dir()?.count(), 2);
+        Ok(())
     }
 }
