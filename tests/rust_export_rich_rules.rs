@@ -127,15 +127,22 @@ fn rich_video_media_clears_escaping_or_symlink_thumbnail() {
     let img = image::RgbImage::from_pixel(4, 4, image::Rgb([32, 96, 160]));
     img.save(&outside).unwrap();
     img.save(&inside).unwrap();
-    let make_doc = |thumb_rel: &str| {
-        let mut doc = Document::default();
-        doc.width = 160;
-        doc.height = 120;
-        doc.file.relative_path = "videos/clip.mp4".into();
-        doc.thumb.width = 160;
-        doc.thumb.height = 120;
-        doc.thumb.file.relative_path = thumb_rel.into();
-        doc
+    let make_doc = |thumb_rel: &str| Document {
+        width: 160,
+        height: 120,
+        file: grammers_secret_chat::export::model::File {
+            relative_path: "videos/clip.mp4".into(),
+            ..Default::default()
+        },
+        thumb: grammers_secret_chat::export::model::Image {
+            width: 160,
+            height: 120,
+            file: grammers_secret_chat::export::model::File {
+                relative_path: thumb_rel.into(),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
     };
     let mut wrap = grammers_secret_chat::export::html_text::WrapBase::default();
     let ok_html = wrap
