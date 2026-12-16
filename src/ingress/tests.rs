@@ -558,7 +558,7 @@ async fn too_long_difference_advances_cloud_pts_while_preserving_held_qts_fronti
     assert!(ingress.pending_batches().unwrap().is_empty());
 }
 #[tokio::test]
-async fn regressive_too_long_difference_fences_without_replacing_held_frontier() {
+async fn too_long_difference_fences_without_replacing_held_frontier() {
     let (_dir, ingress, _pool) = fixture(32).await;
     let before = ingress.checkpoint().unwrap();
     let request = request(40).to_bytes();

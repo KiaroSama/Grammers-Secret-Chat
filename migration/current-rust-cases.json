@@ -2172,6 +2172,7 @@
     "unittests src/lib.rs::ingress::tests::public_preparation_requires_same_client_proof_before_any_ack",
     "unittests src/lib.rs::ingress::tests::real_release_live_receipt_precedes_ack_frontier",
     "unittests src/lib.rs::ingress::tests::released_owner_refuses_ack_before_send",
+    "unittests src/lib.rs::ingress::tests::too_long_difference_advances_cloud_pts_while_preserving_held_qts_frontier",
     "unittests src/lib.rs::ingress::tests::too_long_difference_fences_without_replacing_held_frontier",
     "unittests src/lib.rs::ingress::tests::wrapped_implicit_ack_cannot_bypass_frontier",
     "unittests src/lib.rs::manager::lifecycle::bounded_age_tests::custody_age_pause_preserves_original_obligation",
