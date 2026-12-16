@@ -521,12 +521,49 @@ async fn released_owner_refuses_ack_before_send() {
     identity_change(2).await
 }
 #[tokio::test]
-async fn too_long_difference_fences_without_replacing_held_frontier() {
+async fn too_long_difference_advances_cloud_pts_while_preserving_held_qts_frontier() {
+    let (_dir, ingress, _pool) = fixture(32).await;
+    let req = request(40).to_bytes();
+    let response: tl::enums::updates::Difference =
+        tl::types::updates::DifferenceTooLong { pts: 100 }.into();
+    let permit = ingress.guard_request(2, &req).unwrap();
+    ingress
+        .guard_result(permit, 2, &req, &response.to_bytes())
+        .unwrap();
+    let state = MessageBoxes::from_durable_checkpoint(&ingress.checkpoint().unwrap())
+        .unwrap()
+        .session_state();
+    assert_eq!(state.pts, 100);
+    assert_eq!(state.qts, 40);
+    let ack_held = ingress
+        .guard_request(
+            2,
+            &tl::functions::messages::ReceivedQueue { max_qts: 40 }.to_bytes(),
+        )
+        .unwrap();
+    ingress.cancel_request(ack_held);
+    assert!(
+        ingress
+            .guard_request(
+                2,
+                &tl::functions::messages::ReceivedQueue { max_qts: 41 }.to_bytes(),
+            )
+            .is_err()
+    );
+    let mut next_req = request(40);
+    next_req.pts = 100;
+    let next_permit = ingress.guard_request(2, &next_req.to_bytes()).unwrap();
+    ingress.cancel_request(next_permit);
+    ingress.prune_completed().unwrap();
+    assert!(ingress.pending_batches().unwrap().is_empty());
+}
+#[tokio::test]
+async fn regressive_too_long_difference_fences_without_replacing_held_frontier() {
     let (_dir, ingress, _pool) = fixture(32).await;
     let before = ingress.checkpoint().unwrap();
     let request = request(40).to_bytes();
     let response: tl::enums::updates::Difference =
-        tl::types::updates::DifferenceTooLong { pts: 100 }.into();
+        tl::types::updates::DifferenceTooLong { pts: 9 }.into();
     let permit = ingress.guard_request(2, &request).unwrap();
     assert!(
         ingress

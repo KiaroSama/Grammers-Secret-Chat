@@ -157,7 +157,11 @@ impl DurableIngressHook for DurableIngress {
                 }
                 let response = requests::decode::<tl::enums::updates::Difference>(response)
                     .map_err(|_| IngressRefused)?;
-                if matches!(response, tl::enums::updates::Difference::TooLong(_)) {
+                if matches!(
+                    response,
+                    tl::enums::updates::Difference::TooLong(ref diff)
+                        if diff.pts < 0 || diff.pts < machine.session_state().pts
+                ) {
                     core.failed = true;
                     return Err(IngressRefused);
                 }

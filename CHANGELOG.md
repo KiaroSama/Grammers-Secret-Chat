@@ -5,6 +5,13 @@ package by commit and reads this file before moving its pin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) with the pre-1.0 rule that a minor bump may break.
 
+## 0.8.2 - 2026-12-16
+
+### Fixed
+
+- Allow monotonic `updates.differenceTooLong` responses under `DurableIngress` to advance cloud `pts` while preserving the held secret-chat `qts` frontier, and keep fencing regressive or negative `pts` values.
+- Advance `request.pts` on forward `updates.differenceTooLong` responses in the live-test difference pump while keeping `request.qts` intact.
+
 ## 0.8.1 - 2026-12-02
 
 ### Fixed

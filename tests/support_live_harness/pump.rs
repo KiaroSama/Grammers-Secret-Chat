@@ -204,23 +204,28 @@ impl super::Account {
                 .invoke(&request)
                 .await
                 .map_err(|_| Refused("The caller difference synchronization request failed"))?;
-            let (messages, updates, state, finished) =
-                match response {
-                    tl::enums::updates::Difference::Empty(_) => return Ok(()),
-                    tl::enums::updates::Difference::TooLong(_) => return Err(Refused(
+            let (messages, updates, state, finished) = match response {
+                tl::enums::updates::Difference::Empty(_) => return Ok(()),
+                tl::enums::updates::Difference::TooLong(d) => {
+                    if d.pts > request.pts {
+                        request.pts = d.pts;
+                        continue;
+                    }
+                    return Err(Refused(
                         "The live account requires a complete ordinary update resynchronization",
                     )
-                    .into()),
-                    tl::enums::updates::Difference::Difference(d) => {
-                        (d.new_encrypted_messages, d.other_updates, d.state, true)
-                    }
-                    tl::enums::updates::Difference::Slice(d) => (
-                        d.new_encrypted_messages,
-                        d.other_updates,
-                        d.intermediate_state,
-                        false,
-                    ),
-                };
+                    .into());
+                }
+                tl::enums::updates::Difference::Difference(d) => {
+                    (d.new_encrypted_messages, d.other_updates, d.state, true)
+                }
+                tl::enums::updates::Difference::Slice(d) => (
+                    d.new_encrypted_messages,
+                    d.other_updates,
+                    d.intermediate_state,
+                    false,
+                ),
+            };
             for message in messages {
                 let update: tl::enums::Update =
                     tl::types::UpdateNewEncryptedMessage { message, qts: 0 }.into();
