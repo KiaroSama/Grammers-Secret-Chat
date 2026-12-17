@@ -44,7 +44,7 @@ Add the crate to a Rust application by Git tag or commit:
 
 ```toml
 [dependencies]
-grammers-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.8.3" }
+grammers-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.8.4" }
 ```
 
 Import the library as `grammers_secret_chat`. Read the [integration and upgrade boundaries](docs/integration-boundaries.md) before opening an existing `v1` store.

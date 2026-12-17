@@ -5,6 +5,12 @@ package by commit and reads this file before moving its pin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) with the pre-1.0 rule that a minor bump may break.
 
+## 0.8.4 - 2026-12-17
+
+### Added
+
+- Emit static, secret-free `check`, `kind`, `reason`, and `step` tracing diagnostics across `Ledger::capture`, `Ledger::validate`, `Core::persist`, and `DurableIngressHook` when a difference or live ingress receipt is rejected.
+
 ## 0.8.3 - 2026-12-17
 
 ### Changed

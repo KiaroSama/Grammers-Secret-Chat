@@ -89,6 +89,10 @@ pub(super) fn now() -> Result<u64> {
         .and_then(|value| u64::try_from(value.as_millis()).ok())
         .ok_or(Error::Storage)
 }
+fn reject(check: &'static str, error: Error) -> Error {
+    tracing::warn!(check, "DurableIngress ledger rejected");
+    error
+}
 impl Ledger {
     pub(super) fn has_inputs(&self) -> bool {
         !self.inputs.is_empty()
@@ -198,22 +202,30 @@ impl Ledger {
                 || !batch.identity.bytes().all(|b| b.is_ascii_hexdigit())
                 || !identities.insert(&batch.identity)
                 || batch.created_ms == 0
-                || batch.created_ms > timestamp
-                || batch.envelope.as_bytes().len() > limits.batch_bytes
             {
-                return Err(Error::InvalidState);
+                return Err(reject("validate_batch_header", Error::InvalidState));
+            }
+            if batch.created_ms > timestamp {
+                return Err(reject("validate_batch_future", Error::InvalidState));
+            }
+            if batch.envelope.as_bytes().len() > limits.batch_bytes {
+                return Err(reject("validate_batch_bytes", Error::InvalidState));
             }
             MessageBoxes::from_durable_checkpoint(batch.before.as_bytes())
-                .map_err(|_| Error::InvalidState)?;
+                .map_err(|_| reject("validate_batch_before", Error::InvalidState))?;
             MessageBoxes::from_durable_checkpoint(batch.after.as_bytes())
-                .map_err(|_| Error::InvalidState)?;
-            let count = batch.updates()?.0.len();
+                .map_err(|_| reject("validate_batch_after", Error::InvalidState))?;
+            let count = batch
+                .updates()
+                .map_err(|e| reject("validate_batch_output", e))?
+                .0
+                .len();
             if batch.cursor > count
                 || batch.applied.iter().any(|index| *index >= count)
                 || (0..batch.cursor).any(|i| !batch.applied.contains(&i))
                 || batch.applied.contains(&batch.cursor)
             {
-                return Err(Error::InvalidState);
+                return Err(reject("validate_batch_cursor", Error::InvalidState));
             }
         }
         self.check_size(limits)
@@ -286,8 +298,15 @@ impl Ledger {
         output: &UpdateAndPeers,
         limits: &IngressLimits,
     ) -> Result<Option<u64>> {
-        if self.paused || before != self.checkpoint()? {
-            return Err(Error::Paused);
+        if self.paused {
+            return Err(reject("paused", Error::Paused));
+        }
+        if before
+            != self
+                .checkpoint()
+                .map_err(|e| reject("missing_checkpoint", e))?
+        {
+            return Err(reject("checkpoint_mismatch", Error::Paused));
         }
         let retained = kind == IngressReceiptKind::Machine
             || kind == IngressReceiptKind::Live
@@ -296,33 +315,37 @@ impl Ledger {
                     .iter()
                     .any(|input| input.envelope.as_bytes() == envelope);
         if retained {
-            self.check_size(limits)?;
+            self.check_size(limits)
+                .map_err(|e| reject("retained_size", e))?;
         } else {
-            self.check_budget(limits)?;
+            self.check_budget(limits).map_err(|e| reject("budget", e))?;
         }
-        let next = MessageBoxes::from_durable_checkpoint(after).map_err(|_| Error::InvalidState)?;
-        let previous =
-            MessageBoxes::from_durable_checkpoint(before).map_err(|_| Error::InvalidState)?;
-        if next.session_state().qts < self.frontier()?
-            || next.session_state().pts < previous.session_state().pts
-        {
-            return Err(Error::Sequence);
+        let next = MessageBoxes::from_durable_checkpoint(after)
+            .map_err(|_| reject("decode_next", Error::InvalidState))?;
+        let previous = MessageBoxes::from_durable_checkpoint(before)
+            .map_err(|_| reject("decode_prev", Error::InvalidState))?;
+        if next.session_state().qts < self.frontier().map_err(|e| reject("frontier", e))? {
+            return Err(reject("sequence_qts", Error::Sequence));
+        }
+        if next.session_state().pts < previous.session_state().pts {
+            return Err(reject("sequence_pts", Error::Sequence));
         }
         if kind == IngressReceiptKind::Machine {
             if next.session_state().qts != self.frontier()?
                 || !envelope.is_empty()
                 || !output.0.is_empty()
             {
-                return Err(Error::InvalidState);
+                return Err(reject("machine_invariant", Error::InvalidState));
             }
             self.checkpoint = Some(SecretRecord::new(after.to_vec()));
-            self.check_size(limits)?;
+            self.check_size(limits)
+                .map_err(|e| reject("machine_size", e))?;
             return Ok(None);
         }
         if envelope.len() > limits.batch_bytes {
-            return Err(Error::Capacity);
+            return Err(reject("batch_bytes", Error::Capacity));
         }
-        let kind = ReceiptKind::try_from(kind)?;
+        let kind = ReceiptKind::try_from(kind).map_err(|e| reject("invalid_kind", e))?;
         let input = if kind == ReceiptKind::Live {
             self.inputs
                 .iter()
@@ -332,7 +355,8 @@ impl Ledger {
             None
         };
         let identity = identity(kind, envelope, request);
-        let encoded = durable::encode_output(output).map_err(|_| Error::InvalidState)?;
+        let encoded = durable::encode_output(output)
+            .map_err(|_| reject("encode_output", Error::InvalidState))?;
         let mut original_age = None;
         if let Some(index) = self
             .batches
@@ -345,10 +369,15 @@ impl Ledger {
                 self.checkpoint = Some(SecretRecord::new(after.to_vec()));
                 return Ok(Some(batch.id));
             }
-            if !batch.updates()?.0.is_empty() {
+            if !batch
+                .updates()
+                .map_err(|e| reject("duplicate_decode", e))?
+                .0
+                .is_empty()
+            {
                 // No checkpoint may advance past an ambiguous replacement of
                 // already-held output. The owning transaction retains its input.
-                return Err(Error::Sequence);
+                return Err(reject("duplicate_conflict", Error::Sequence));
             }
             // The earlier possible-gap receipt had no updates. Give recovered
             // output a fresh receipt ID so receivers that saw its empty tuple
@@ -356,8 +385,10 @@ impl Ledger {
             original_age = Some(batch.created_ms);
             self.batches.remove(index);
         }
-        let id = self.next_id;
-        self.next_id = id.checked_add(1).ok_or(Error::Capacity)?;
+        let id = self
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| reject("id_overflow", Error::Capacity))?;
         self.batches.push(IngressBatch {
             id,
             identity,
@@ -374,7 +405,8 @@ impl Ledger {
         });
         self.receipt_frontier = Some(next.session_state().qts);
         self.checkpoint = Some(SecretRecord::new(after.to_vec()));
-        self.check_size(limits)?;
+        self.check_size(limits)
+            .map_err(|e| reject("size_after", e))?;
         Ok(Some(id))
     }
     pub fn mark(&mut self, id: u64, index: usize, hash: &[u8; 32]) -> Result<()> {

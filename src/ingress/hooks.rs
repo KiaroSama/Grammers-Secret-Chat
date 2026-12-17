@@ -13,6 +13,29 @@ fn refuse(stage: &'static str) -> IngressRefused {
     IngressRefused
 }
 
+fn error_reason(error: &crate::error::Error) -> &'static str {
+    use crate::error::Error;
+    match error {
+        Error::Paused => "paused",
+        Error::Capacity => "capacity",
+        Error::Sequence => "sequence",
+        Error::InvalidState => "invalid_state",
+        Error::Storage => "storage",
+        Error::IngressUnavailable => "ingress_unavailable",
+        _ => "other",
+    }
+}
+
+fn refuse_with(
+    stage: &'static str,
+    kind: &'static str,
+    error: &crate::error::Error,
+) -> IngressRefused {
+    let reason = error_reason(error);
+    tracing::warn!(stage, kind, reason, "DurableIngress refused");
+    IngressRefused
+}
+
 fn is_pristine_zero_state(checkpoint: &[u8]) -> bool {
     let Ok(machine) = MessageBoxes::from_durable_checkpoint(checkpoint) else {
         return false;
@@ -61,7 +84,7 @@ impl DurableIngressHook for DurableIngress {
             core.failed = true;
         }
         self.notification.notify_one();
-        result.map_err(|_| refuse("stage_live:persist"))
+        result.map_err(|ref error| refuse_with("stage_live:persist", "live", error))
     }
     fn pending_live(
         &self,
@@ -112,7 +135,7 @@ impl DurableIngressHook for DurableIngress {
         if result.is_err() {
             core.failed = true;
         }
-        result.map_err(|_| refuse("commit:capture"))
+        result.map_err(|ref error| refuse_with("commit:capture", "commit", error))
     }
     fn guard_request(&self, dc_id: i32, body: &[u8]) -> std::result::Result<u64, IngressRefused> {
         let mut core = self.core.lock().map_err(|_| refuse("guard_request:lock"))?;
@@ -188,6 +211,11 @@ impl DurableIngressHook for DurableIngress {
             .to_vec();
         let mut machine = MessageBoxes::from_durable_checkpoint(&before)
             .map_err(|_| refuse("guard_result:decode_before"))?;
+        let req_label = match &request_kind {
+            Request::Difference(_) => "difference",
+            Request::Channel(_) => "channel",
+            _ => "other",
+        };
         let (kind, output) = match request_kind {
             Request::State => {
                 if !core.verified
@@ -271,7 +299,7 @@ impl DurableIngressHook for DurableIngress {
         }
         result
             .map(|_| ())
-            .map_err(|_| refuse("guard_result:capture"))
+            .map_err(|ref error| refuse_with("guard_result:capture", req_label, error))
     }
     fn cancel_request(&self, permit: u64) {
         if let Ok(mut core) = self.core.lock() {
