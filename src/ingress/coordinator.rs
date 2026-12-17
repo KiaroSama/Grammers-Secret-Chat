@@ -54,14 +54,12 @@ impl Core {
         self.backend.binding().check_client_key(client)
     }
     pub fn persist(&mut self, mut state: State, ledger: Ledger) -> Result<()> {
-        ledger.validate(&self.limits).map_err(|error| {
-            tracing::warn!(step = "validate", "DurableIngress persist failed");
-            error
-        })?;
-        ledger.save(&mut state).map_err(|error| {
-            tracing::warn!(step = "save", "DurableIngress persist failed");
-            error
-        })?;
+        ledger
+            .validate(&self.limits)
+            .inspect_err(|_| tracing::warn!(step = "validate", "DurableIngress persist failed"))?;
+        ledger
+            .save(&mut state)
+            .inspect_err(|_| tracing::warn!(step = "save", "DurableIngress persist failed"))?;
         if let Err(error) = self.backend.commit(&state) {
             tracing::warn!(step = "commit", "DurableIngress persist failed");
             self.failed = true;

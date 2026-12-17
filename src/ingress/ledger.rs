@@ -385,8 +385,8 @@ impl Ledger {
             original_age = Some(batch.created_ms);
             self.batches.remove(index);
         }
-        let id = self
-            .next_id
+        let id = self.next_id;
+        self.next_id = id
             .checked_add(1)
             .ok_or_else(|| reject("id_overflow", Error::Capacity))?;
         self.batches.push(IngressBatch {
