@@ -90,6 +90,9 @@ pub(super) fn now() -> Result<u64> {
         .ok_or(Error::Storage)
 }
 impl Ledger {
+    pub(super) fn has_inputs(&self) -> bool {
+        !self.inputs.is_empty()
+    }
     pub fn stage_live(&mut self, envelope: Vec<u8>, limits: &IngressLimits) -> Result<()> {
         if self.paused || envelope.len() > limits.batch_bytes {
             return Err(Error::Capacity);

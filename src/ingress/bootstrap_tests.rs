@@ -91,6 +91,7 @@ fn begin_durable_difference_handles_pristine_zero_state_and_channel_too_long_wit
         tl::types::updates::ChannelDifferenceTooLong {
             r#final: true,
             timeout: None,
+            topics: None,
             dialog: tl::enums::Dialog::Dialog(tl::types::Dialog {
                 pinned: false,
                 unread_mark: false,

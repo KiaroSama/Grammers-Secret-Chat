@@ -9,6 +9,8 @@ const OTHER_FRAME: &str = "c04b048704bb081f302bbba287d470c3b8305ac7899ee2e1b483b
 const CLIENT_SOURCE_SHA256: &str =
     "d025abd234d75cae8d3acd0c4b1f782e794999b4eaa59dc1fc97d2f022431d83";
 const API_TL_SHA256: &str = "0dc1c3ee1976ecf352d8af005eca949d89afa10aff4b067a8f8304e2f37f7ffb";
+const API_TL_LAYER237_SHA256: &str =
+    "8e3dfe7dd5fe9e334329a38c7706011128c41a8cd094df79366ddd2c7672372c";
 
 fn arithmetic_bytes(step: usize, start: usize) -> String {
     (0..256)
@@ -48,7 +50,13 @@ pub fn configuration() -> String {
             r"^vendor/grammers/(upstream-hashes|local-patches)\.json$",
             r"grammers-tl-types/tl/api\.tl",
             API_TL_SHA256.to_owned(),
-            "Verified official TL schema SHA-256 checksum",
+            "Verified official TL schema SHA-256 checksum (Layer 224/234)",
+        ),
+        (
+            r"^vendor/grammers/(upstream-hashes|local-patches)\.json$",
+            r"grammers-tl-types/tl/api\.tl",
+            API_TL_LAYER237_SHA256.to_owned(),
+            "Verified official TL schema SHA-256 checksum (Layer 237)",
         ),
     ];
     for (path, field, value, description) in exemptions {

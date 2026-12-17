@@ -130,7 +130,7 @@ impl DurableIngressHook for DurableIngress {
                 if !core.verified
                     || dc_id != core.backend.binding().dc_id()
                     || !core.ledger.batches.is_empty()
-                    || !core.ledger.inputs.is_empty()
+                    || core.ledger.has_inputs()
                     || !core.ledger.checkpoint().is_ok_and(is_pristine_zero_state)
                 {
                     return Err(refuse("guard_request:state_non_empty"));
@@ -193,7 +193,7 @@ impl DurableIngressHook for DurableIngress {
                 if !core.verified
                     || dc_id != core.backend.binding().dc_id()
                     || !core.ledger.batches.is_empty()
-                    || !core.ledger.inputs.is_empty()
+                    || core.ledger.has_inputs()
                     || !is_pristine_zero_state(&before)
                 {
                     return Err(refuse("guard_result:state_non_empty"));
