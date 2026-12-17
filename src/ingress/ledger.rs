@@ -250,6 +250,30 @@ impl Ledger {
         self.checkpoint = Some(SecretRecord::new(checkpoint));
         Ok(())
     }
+    pub fn bootstrap_state(&mut self, after: Vec<u8>, limits: &IngressLimits) -> Result<()> {
+        if self.paused || !self.batches.is_empty() || !self.inputs.is_empty() {
+            return Err(Error::IngressUnavailable);
+        }
+        let current = MessageBoxes::from_durable_checkpoint(self.checkpoint()?)
+            .map_err(|_| Error::InvalidState)?;
+        let current_state = current.session_state();
+        if !current.is_empty()
+            || current_state.pts != 0
+            || current_state.qts != 0
+            || current_state.date != 0
+        {
+            return Err(Error::IngressUnavailable);
+        }
+        let next =
+            MessageBoxes::from_durable_checkpoint(&after).map_err(|_| Error::InvalidState)?;
+        let next_state = next.session_state();
+        if next_state.pts < 0 || next_state.qts < 0 || next_state.date < 0 {
+            return Err(Error::InvalidState);
+        }
+        self.receipt_frontier = Some(next_state.qts);
+        self.checkpoint = Some(SecretRecord::new(after));
+        self.check_size(limits)
+    }
     pub fn capture(
         &mut self,
         (before, after): (&[u8], &[u8]),

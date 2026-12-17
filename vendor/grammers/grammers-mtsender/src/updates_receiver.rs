@@ -127,8 +127,8 @@ impl UpdatesReceiver {
             MessageBoxes::new()
         };
         // Don't bother getting pristine update state if we're not logged in.
-        let should_get_state = durable.is_none()
-            && message_box.is_empty()
+        let should_get_state = message_box.is_empty()
+            && message_box.session_state().date == 0
             && session.peer(PeerId::self_user()).await?.is_some();
         handle.claim_durable_receiver(durable.is_some())?;
 
@@ -171,7 +171,11 @@ impl UpdatesReceiver {
                             channels: Vec::new(),
                         }))
                         .await?;
-                    self.message_box.set_state(state);
+                    if self.durable.is_some() {
+                        self.refresh_durable().await?;
+                    } else {
+                        self.message_box.set_state(state);
+                    }
                 }
                 Err(_err) => {
                     // The account may no longer actually be logged in, or it can rarely fail.

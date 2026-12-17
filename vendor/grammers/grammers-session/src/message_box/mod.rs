@@ -850,6 +850,7 @@ impl MessageBoxes {
 
         self.update_entry(key, |entry| entry.possible_gap = None);
 
+        let fallback_pts = self.entry(key).map(|entry| entry.pts).unwrap_or(NO_PTS);
         let tl::types::updates::ChannelDifference {
             r#final,
             pts,
@@ -859,7 +860,7 @@ impl MessageBoxes {
             chats,
             users,
             topics: _,
-        } = adaptor::adapt_channel_difference(difference);
+        } = adaptor::adapt_channel_difference(difference, fallback_pts);
 
         if r#final {
             debug!(
@@ -879,9 +880,13 @@ impl MessageBoxes {
             date: NO_DATE,
             seq: NO_SEQ,
         }));
-        let (mut result_updates, users, chats) = self
-            .process_updates_inner(us, Some(key))
-            .expect("gap is detected while applying channel difference");
+        let (mut result_updates, users, chats) = match self.process_updates_inner(us, Some(key)) {
+            Ok(processed) => processed,
+            Err(Gap) => {
+                self.try_begin_get_diff(key);
+                (Vec::new(), Vec::new(), Vec::new())
+            }
+        };
 
         result_updates.extend(new_messages.into_iter().map(|message| {
             (

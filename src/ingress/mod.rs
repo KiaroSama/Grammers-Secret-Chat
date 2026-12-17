@@ -17,6 +17,8 @@ pub use shared::IngressProtocolStorage;
 #[cfg(test)]
 mod attachment_tests;
 #[cfg(test)]
+mod bootstrap_tests;
+#[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
 mod strong_tests;

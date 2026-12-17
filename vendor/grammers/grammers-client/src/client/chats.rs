@@ -849,7 +849,10 @@ impl Client {
         let channel = chat.into();
         Ok(
             if let tl::enums::messages::ChatInviteJoinResult::Ok(ok) = self
-                .invoke(&tl::functions::channels::JoinChannel { channel })
+                .invoke(&tl::functions::channels::JoinChannel {
+                    for_news: false,
+                    channel,
+                })
                 .await?
             {
                 updates_to_chat(self, chat.id.bare_id(), ok.updates)

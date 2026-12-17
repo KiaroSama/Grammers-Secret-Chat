@@ -7,15 +7,36 @@ use grammers_session::updates::{MessageBoxes, UpdateAndPeers};
 use grammers_tl_types as tl;
 use sha2::Digest;
 use std::sync::Arc;
+
+fn refuse(stage: &'static str) -> IngressRefused {
+    tracing::warn!(stage, "DurableIngress refused");
+    IngressRefused
+}
+
+fn is_pristine_zero_state(checkpoint: &[u8]) -> bool {
+    let Ok(machine) = MessageBoxes::from_durable_checkpoint(checkpoint) else {
+        return false;
+    };
+    let state = machine.session_state();
+    machine.is_empty() && state.pts == 0 && state.qts == 0 && state.date == 0
+}
+
 impl DurableIngressHook for DurableIngress {
     fn prepare_attachment(&self) -> std::result::Result<(), IngressRefused> {
-        let mut core = self.core.lock().map_err(|_| IngressRefused)?;
+        let mut core = self
+            .core
+            .lock()
+            .map_err(|_| refuse("prepare_attachment:lock"))?;
         if core.attached || core.stopped || core.released || core.failed {
-            return Err(IngressRefused);
+            return Err(refuse("prepare_attachment:state"));
         }
-        let ledger = core.attachment.take().ok_or(IngressRefused)?;
+        let ledger = core
+            .attachment
+            .take()
+            .ok_or_else(|| refuse("prepare_attachment:missing_ledger"))?;
         let state = core.state.clone();
-        core.persist(state, ledger).map_err(|_| IngressRefused)?;
+        core.persist(state, ledger)
+            .map_err(|_| refuse("prepare_attachment:persist"))?;
         core.attached = true;
         Ok(())
     }
@@ -24,11 +45,11 @@ impl DurableIngressHook for DurableIngress {
         dc_id: i32,
         input: &grammers_session::updates::UpdatesLike,
     ) -> std::result::Result<(), IngressRefused> {
-        let mut core = self.core.lock().map_err(|_| IngressRefused)?;
-        core.ready().map_err(|_| IngressRefused)?;
+        let mut core = self.core.lock().map_err(|_| refuse("stage_live:lock"))?;
+        core.ready().map_err(|_| refuse("stage_live:ready"))?;
         if dc_id != core.backend.binding().dc_id() {
             core.failed = true;
-            return Err(IngressRefused);
+            return Err(refuse("stage_live:dc_mismatch"));
         }
         let mut ledger = core.ledger.clone();
         let state = core.state.clone();
@@ -40,29 +61,31 @@ impl DurableIngressHook for DurableIngress {
             core.failed = true;
         }
         self.notification.notify_one();
-        result.map_err(|_| IngressRefused)
+        result.map_err(|_| refuse("stage_live:persist"))
     }
     fn pending_live(
         &self,
     ) -> std::result::Result<Vec<grammers_session::updates::UpdatesLike>, IngressRefused> {
-        let core = self.core.lock().map_err(|_| IngressRefused)?;
-        core.ready().map_err(|_| IngressRefused)?;
-        core.ledger.pending_live().map_err(|_| IngressRefused)
+        let core = self.core.lock().map_err(|_| refuse("pending_live:lock"))?;
+        core.ready().map_err(|_| refuse("pending_live:ready"))?;
+        core.ledger
+            .pending_live()
+            .map_err(|_| refuse("pending_live:decode"))
     }
     fn receipt_notification(&self) -> Arc<tokio::sync::Notify> {
         Arc::clone(&self.notification)
     }
     fn restore(&self) -> std::result::Result<Vec<u8>, IngressRefused> {
-        self.checkpoint().map_err(|_| IngressRefused)
+        self.checkpoint().map_err(|_| refuse("restore:checkpoint"))
     }
     fn replay(&self) -> std::result::Result<Vec<(u64, UpdateAndPeers)>, IngressRefused> {
-        let core = self.core.lock().map_err(|_| IngressRefused)?;
-        core.ready().map_err(|_| IngressRefused)?;
+        let core = self.core.lock().map_err(|_| refuse("replay:lock"))?;
+        core.ready().map_err(|_| refuse("replay:ready"))?;
         core.ledger
             .batches
             .iter()
             .map(|batch| {
-                let mut output = batch.updates().map_err(|_| IngressRefused)?;
+                let mut output = batch.updates().map_err(|_| refuse("replay:decode"))?;
                 let mut index = 0;
                 output.0.retain(|_| {
                     let retain = !batch.applied.contains(&index);
@@ -81,7 +104,7 @@ impl DurableIngressHook for DurableIngress {
         envelope: &[u8],
         output: &UpdateAndPeers,
     ) -> std::result::Result<Option<u64>, IngressRefused> {
-        let mut core = self.core.lock().map_err(|_| IngressRefused)?;
+        let mut core = self.core.lock().map_err(|_| refuse("commit:lock"))?;
         let result = core.capture(before, after, kind, envelope, &[], output);
         if result.is_ok() && kind != IngressReceiptKind::Machine {
             self.notification.notify_one();
@@ -89,12 +112,12 @@ impl DurableIngressHook for DurableIngress {
         if result.is_err() {
             core.failed = true;
         }
-        result.map_err(|_| IngressRefused)
+        result.map_err(|_| refuse("commit:capture"))
     }
     fn guard_request(&self, dc_id: i32, body: &[u8]) -> std::result::Result<u64, IngressRefused> {
-        let mut core = self.core.lock().map_err(|_| IngressRefused)?;
-        core.ready().map_err(|_| IngressRefused)?;
-        let request = requests::inspect(body).map_err(|_| IngressRefused)?;
+        let mut core = self.core.lock().map_err(|_| refuse("guard_request:lock"))?;
+        core.ready().map_err(|_| refuse("guard_request:ready"))?;
+        let request = requests::inspect(body).map_err(|_| refuse("guard_request:inspect"))?;
         if let Request::Ping(nonce) = request
             && core.proof.is_some_and(|proof| proof.0 == nonce)
         {
@@ -103,27 +126,43 @@ impl DurableIngressHook for DurableIngress {
         let frontier = match request {
             Request::Difference(ref request) => Some(request.qts),
             Request::Queue(qts) => Some(qts),
-            Request::State => return Err(IngressRefused),
+            Request::State => {
+                if !core.verified
+                    || dc_id != core.backend.binding().dc_id()
+                    || !core.ledger.batches.is_empty()
+                    || !core.ledger.inputs.is_empty()
+                    || !core.ledger.checkpoint().is_ok_and(is_pristine_zero_state)
+                {
+                    return Err(refuse("guard_request:state_non_empty"));
+                }
+                None
+            }
             _ => None,
         };
         if frontier.is_some() {
             core.ledger
                 .check_budget(&core.limits)
-                .map_err(|_| IngressRefused)?;
+                .map_err(|_| refuse("guard_request:budget"))?;
         }
         if let Some(qts) = frontier
             && (!core.verified
                 || dc_id != core.backend.binding().dc_id()
                 || qts < 0
-                || qts > core.ledger.frontier().map_err(|_| IngressRefused)?)
+                || qts
+                    > core
+                        .ledger
+                        .frontier()
+                        .map_err(|_| refuse("guard_request:frontier"))?)
         {
-            return Err(IngressRefused);
+            return Err(refuse("guard_request:frontier_fence"));
         }
         if core.issued.len() >= 64 {
-            return Err(IngressRefused);
+            return Err(refuse("guard_request:too_many_permits"));
         }
         let permit = core.next_permit;
-        core.next_permit = permit.checked_add(1).ok_or(IngressRefused)?;
+        core.next_permit = permit
+            .checked_add(1)
+            .ok_or_else(|| refuse("guard_request:permit_overflow"))?;
         core.issued
             .insert(permit, (dc_id, sha2::Sha256::digest(body).into()));
         Ok(permit)
@@ -135,39 +174,70 @@ impl DurableIngressHook for DurableIngress {
         request: &[u8],
         response: &[u8],
     ) -> std::result::Result<(), IngressRefused> {
-        let mut core = self.core.lock().map_err(|_| IngressRefused)?;
-        core.ready().map_err(|_| IngressRefused)?;
+        let mut core = self.core.lock().map_err(|_| refuse("guard_result:lock"))?;
+        core.ready().map_err(|_| refuse("guard_result:ready"))?;
         if core.issued.remove(&permit) != Some((dc_id, sha2::Sha256::digest(request).into())) {
-            return Err(IngressRefused);
+            return Err(refuse("guard_result:permit_mismatch"));
         }
-        let request_kind = requests::inspect(request).map_err(|_| IngressRefused)?;
+        let request_kind =
+            requests::inspect(request).map_err(|_| refuse("guard_result:inspect"))?;
         let before = core
             .ledger
             .checkpoint()
-            .map_err(|_| IngressRefused)?
+            .map_err(|_| refuse("guard_result:checkpoint"))?
             .to_vec();
-        let mut machine =
-            MessageBoxes::from_durable_checkpoint(&before).map_err(|_| IngressRefused)?;
+        let mut machine = MessageBoxes::from_durable_checkpoint(&before)
+            .map_err(|_| refuse("guard_result:decode_before"))?;
         let (kind, output) = match request_kind {
+            Request::State => {
+                if !core.verified
+                    || dc_id != core.backend.binding().dc_id()
+                    || !core.ledger.batches.is_empty()
+                    || !core.ledger.inputs.is_empty()
+                    || !is_pristine_zero_state(&before)
+                {
+                    return Err(refuse("guard_result:state_non_empty"));
+                }
+                let tl::enums::updates::State::State(state) =
+                    requests::decode::<tl::enums::updates::State>(response)
+                        .map_err(|_| refuse("guard_result:decode_state"))?;
+                if state.pts < 0 || state.qts < 0 || state.date < 0 || state.seq < 0 {
+                    core.failed = true;
+                    return Err(refuse("guard_result:invalid_state_counters"));
+                }
+                machine.set_state(state);
+                let after = machine
+                    .durable_checkpoint()
+                    .map_err(|_| refuse("guard_result:encode_state"))?;
+                let mut ledger = core.ledger.clone();
+                ledger
+                    .bootstrap_state(after, &core.limits)
+                    .map_err(|_| refuse("guard_result:bootstrap_state"))?;
+                let store_state = core.state.clone();
+                core.persist(store_state, ledger)
+                    .map_err(|_| refuse("guard_result:persist_state"))?;
+                self.notification.notify_one();
+                return Ok(());
+            }
             Request::Difference(request) => {
                 if request.qts != machine.session_state().qts
                     || request.pts != machine.session_state().pts
                 {
-                    return Err(IngressRefused);
+                    return Err(refuse("guard_result:difference_cursor_mismatch"));
                 }
                 let response = requests::decode::<tl::enums::updates::Difference>(response)
-                    .map_err(|_| IngressRefused)?;
+                    .map_err(|_| refuse("guard_result:decode_difference"))?;
                 if matches!(
                     response,
                     tl::enums::updates::Difference::TooLong(ref diff)
                         if diff.pts < 0 || diff.pts < machine.session_state().pts
                 ) {
                     core.failed = true;
-                    return Err(IngressRefused);
+                    return Err(refuse("guard_result:difference_too_long_regression"));
                 }
                 machine
                     .begin_durable_difference(None)
-                    .map_err(|_| IngressRefused)?;
+                    .map_err(|_| refuse("guard_result:begin_difference"))?;
                 (
                     IngressReceiptKind::Difference,
                     machine.apply_difference(response),
@@ -175,13 +245,13 @@ impl DurableIngressHook for DurableIngress {
             }
             Request::Channel(request) => {
                 let tl::enums::InputChannel::Channel(channel) = request.channel else {
-                    return Err(IngressRefused);
+                    return Err(refuse("guard_result:channel_input"));
                 };
                 machine
                     .begin_durable_difference(Some((channel.channel_id, request.pts)))
-                    .map_err(|_| IngressRefused)?;
+                    .map_err(|_| refuse("guard_result:begin_channel_difference"))?;
                 let response = requests::decode::<tl::enums::updates::ChannelDifference>(response)
-                    .map_err(|_| IngressRefused)?;
+                    .map_err(|_| refuse("guard_result:decode_channel_difference"))?;
                 (
                     IngressReceiptKind::ChannelDifference,
                     machine.apply_channel_difference(response),
@@ -189,7 +259,9 @@ impl DurableIngressHook for DurableIngress {
             }
             _ => return Ok(()),
         };
-        let after = machine.durable_checkpoint().map_err(|_| IngressRefused)?;
+        let after = machine
+            .durable_checkpoint()
+            .map_err(|_| refuse("guard_result:encode_after"))?;
         let result = core.capture(&before, &after, kind, response, request, &output);
         if result.is_ok() {
             self.notification.notify_one();
@@ -197,7 +269,9 @@ impl DurableIngressHook for DurableIngress {
         if result.is_err() {
             core.failed = true;
         }
-        result.map(|_| ()).map_err(|_| IngressRefused)
+        result
+            .map(|_| ())
+            .map_err(|_| refuse("guard_result:capture"))
     }
     fn cancel_request(&self, permit: u64) {
         if let Ok(mut core) = self.core.lock() {

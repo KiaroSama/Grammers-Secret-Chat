@@ -182,7 +182,10 @@ impl MessageBoxes {
             self.try_begin_get_diff(key);
         } else {
             if self.entry(Key::Common).is_none() && self.entry(Key::Secondary).is_none() {
-                return Err(CustodyCodecError);
+                if self.date != 0 {
+                    return Err(CustodyCodecError);
+                }
+                self.set_pts(Key::Common, super::defs::NO_PTS);
             }
             self.try_begin_get_diff(Key::Common);
             self.try_begin_get_diff(Key::Secondary);

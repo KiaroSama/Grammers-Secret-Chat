@@ -5,6 +5,17 @@ package by commit and reads this file before moving its pin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) with the pre-1.0 rule that a minor bump may break.
 
+## 0.8.3 - 2026-12-17
+
+### Changed
+
+- Upgrade pinned `Lonami/grammers` dependencies and vendored SDK crates to Layer 237 (`24326e69044e08bd66e6eb3175f65903be6d1a10`).
+
+### Fixed
+
+- Allow pristine empty `DurableIngress` checkpoints (`pts == 0`, `qts == 0`, `date == 0`) to complete one initial `updates.getState` bootstrap and seed `begin_durable_difference` cleanly while refusing subsequent `updates.getState` calls and preserving non-secret stage diagnostics on every `IngressRefused` path.
+- Fall back gracefully on `updates.channelDifferenceTooLong` dialogs without `pts` and on inner channel-difference gaps instead of panicking inside `DurableWorker`.
+
 ## 0.8.2 - 2026-12-16
 
 ### Fixed

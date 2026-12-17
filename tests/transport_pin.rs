@@ -2,12 +2,12 @@ use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
 
-const EXPECTED_UPSTREAM_REV: &str = "11e13a989a754f9cf01a798480a2e20ce9e5b1fd";
+const EXPECTED_UPSTREAM_REV: &str = "24326e69044e08bd66e6eb3175f65903be6d1a10";
 const SECRET_CHAT_INNER_LAYERS: [i32; 5] = [46, 73, 101, 144, 200];
 
 #[test]
 fn outer_telegram_api_layer_stays_separate_from_secret_chat_layers() {
-    assert_eq!(grammers_tl_types::LAYER, 234);
+    assert_eq!(grammers_tl_types::LAYER, 237);
     assert!(!SECRET_CHAT_INNER_LAYERS.contains(&grammers_tl_types::LAYER));
 }
 

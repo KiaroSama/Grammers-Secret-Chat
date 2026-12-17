@@ -1,4 +1,4 @@
-//! Layer 234 adapter for the caller's authorized grammers client.
+//! Layer 237 adapter for the caller's authorized grammers client.
 
 mod grammers;
 pub use grammers::GrammersTransport;

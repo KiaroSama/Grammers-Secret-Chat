@@ -212,7 +212,7 @@ GRAMMERS 0.12.0
 
 The modified grammers-client, grammers-mtsender and grammers-session crates in
 vendor/grammers/ are from Lonami/grammers revision
-11e13a989a754f9cf01a798480a2e20ce9e5b1fd. Copyright (c) 2021 Lonami.
+24326e69044e08bd66e6eb3175f65903be6d1a10. Copyright (c) 2021 Lonami.
 The upstream LICENSE-MIT and LICENSE-APACHE in each crate preserve the
 MIT OR Apache-2.0 licensing.
 

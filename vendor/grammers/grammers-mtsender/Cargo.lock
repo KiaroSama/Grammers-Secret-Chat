@@ -449,7 +449,7 @@ dependencies = [
 [[package]]
 name = "grammers-crypto"
 version = "0.12.0"
-source = "git+https://codeberg.org/Lonami/grammers.git?rev=11e13a989a754f9cf01a798480a2e20ce9e5b1fd#11e13a989a754f9cf01a798480a2e20ce9e5b1fd"
+source = "git+https://codeberg.org/Lonami/grammers.git?rev=24326e69044e08bd66e6eb3175f65903be6d1a10#24326e69044e08bd66e6eb3175f65903be6d1a10"
 dependencies = [
  "aes",
  "ctr",
@@ -466,7 +466,7 @@ dependencies = [
 [[package]]
 name = "grammers-mtproto"
 version = "0.12.0"
-source = "git+https://codeberg.org/Lonami/grammers.git?rev=11e13a989a754f9cf01a798480a2e20ce9e5b1fd#11e13a989a754f9cf01a798480a2e20ce9e5b1fd"
+source = "git+https://codeberg.org/Lonami/grammers.git?rev=24326e69044e08bd66e6eb3175f65903be6d1a10#24326e69044e08bd66e6eb3175f65903be6d1a10"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -509,7 +509,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-gen"
 version = "0.12.0"
-source = "git+https://codeberg.org/Lonami/grammers.git?rev=11e13a989a754f9cf01a798480a2e20ce9e5b1fd#11e13a989a754f9cf01a798480a2e20ce9e5b1fd"
+source = "git+https://codeberg.org/Lonami/grammers.git?rev=24326e69044e08bd66e6eb3175f65903be6d1a10#24326e69044e08bd66e6eb3175f65903be6d1a10"
 dependencies = [
  "grammers-tl-parser",
 ]
@@ -517,7 +517,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-parser"
 version = "2.0.0"
-source = "git+https://codeberg.org/Lonami/grammers.git?rev=11e13a989a754f9cf01a798480a2e20ce9e5b1fd#11e13a989a754f9cf01a798480a2e20ce9e5b1fd"
+source = "git+https://codeberg.org/Lonami/grammers.git?rev=24326e69044e08bd66e6eb3175f65903be6d1a10#24326e69044e08bd66e6eb3175f65903be6d1a10"
 dependencies = [
  "crc32fast",
 ]
@@ -525,7 +525,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-types"
 version = "0.12.0"
-source = "git+https://codeberg.org/Lonami/grammers.git?rev=11e13a989a754f9cf01a798480a2e20ce9e5b1fd#11e13a989a754f9cf01a798480a2e20ce9e5b1fd"
+source = "git+https://codeberg.org/Lonami/grammers.git?rev=24326e69044e08bd66e6eb3175f65903be6d1a10#24326e69044e08bd66e6eb3175f65903be6d1a10"
 dependencies = [
  "grammers-tl-gen",
  "grammers-tl-parser",

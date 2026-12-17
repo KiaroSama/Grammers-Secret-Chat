@@ -86,6 +86,7 @@ fn authorizations(mode: u8) -> Vec<u8> {
         encrypted_requests_disabled: false,
         call_requests_disabled: false,
         unconfirmed: false,
+        sim_bind_primary: false,
         hash: 456,
         device_model: "fixture".into(),
         platform: "fixture".into(),

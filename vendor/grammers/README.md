@@ -1,8 +1,8 @@
 # Pinned Rust SDK supplement
 
 These three Rust crates come from official grammers revision
-`11e13a989a754f9cf01a798480a2e20ce9e5b1fd`. `upstream-hashes.json` records the
-SHA-256 of each original Rust source file before local changes and of the Layer 234
+`24326e69044e08bd66e6eb3175f65903be6d1a10`. `upstream-hashes.json` records the
+SHA-256 of each original Rust source file before local changes and of the Layer 237
 TL schema used by the pinned Git dependency. Each crate retains
 the upstream MIT and Apache-2.0 license texts and source notices.
 
@@ -43,7 +43,7 @@ official inputs before reproducing this project's complete patched source graph.
 
 Direct path dependencies keep the same SDK type graph for Git consumers; Cargo
 patches do not propagate from a dependency to its consumer. Use the SDK crates
-re-exported by `grammers_secret_chat`. The TL layer is 234. This source release
+re-exported by `grammers_secret_chat`. The TL layer is 237. This source release
 includes API corrections: absent media IDs and missing refetched
 messages use `Option`, participants retain non-user peers, and unavailable dialog
 references and callback messages return explicit absence/errors. See

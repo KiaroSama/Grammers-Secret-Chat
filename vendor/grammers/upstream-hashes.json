@@ -1,6 +1,6 @@
 {
   "repository": "https://codeberg.org/Lonami/grammers",
-  "revision": "11e13a989a754f9cf01a798480a2e20ce9e5b1fd",
+  "revision": "24326e69044e08bd66e6eb3175f65903be6d1a10",
   "sha256": {
     "grammers-session/src/session.rs": "8f00c62835503496a32b708de5af636b4b6f58fa56203a9ae9959ab92b2bb298",
     "grammers-session/src/types.rs": "e308d484540caeeddffeeb72cb255cab2df8cf517bc6c483923502f6495ae13f",
@@ -28,7 +28,7 @@
     "grammers-client/src/lib.rs": "f37bdff46011b60bd1ff6cb8bb258c05e4c1e33704dd5530e2c9cf2468f3957d",
     "grammers-client/src/utils.rs": "b191aa215b475482c0d34f8d9256137e9abe9710e8601ac24caba5448ef4c920",
     "grammers-client/src/client/dialogs.rs": "2915d0db98551102bd6f5820669ec5365c14a5112c8a6383204c7a2c84c9fc48",
-    "grammers-client/src/client/chats.rs": "c2575dd7544868afc72bdf3efde52f0294059a919e8d4148ee3e7a096ba49922",
+    "grammers-client/src/client/chats.rs": "e122d9d7cd2c7cd057351e240092824037a46a4f0dce72697b111f9d2548c5ef",
     "grammers-client/src/client/net.rs": "7d0c4d4637f20f74d434f6ff2859492a85e5a044da8c94bd587a273e44b8f52a",
     "grammers-client/src/client/iter_buffer.rs": "20d25c50ca2d6001cccd4323b417b1b9e55ef01d8d79dc00aab7b93fe8459d32",
     "grammers-client/src/client/client.rs": "6af8223411e9793e965b85e72d9cccbbde95d6ff61e1e11aaa0e4873616953ac",
@@ -76,6 +76,6 @@
     "grammers-client/src/parsers/common.rs": "5d690c8e96cf03566710493d29a8192ac5f5212e244cdae8412fcce7ddb67048",
     "grammers-client/src/parsers/mod.rs": "f794980295e28128da12909b0d7aa2c1395902af1e7a85c220e62015e7e07fe6",
     "grammers-client/src/parsers/markdown.rs": "5cac6f3430c817ef157a8b989e5e709cd4a2fa2d4ce4e08426eeafa7375dcf6d",
-    "grammers-tl-types/tl/api.tl": "0dc1c3ee1976ecf352d8af005eca949d89afa10aff4b067a8f8304e2f37f7ffb"
+    "grammers-tl-types/tl/api.tl": "8e3dfe7dd5fe9e334329a38c7706011128c41a8cd094df79366ddd2c7672372c"
   }
 }

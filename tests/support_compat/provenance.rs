@@ -15,7 +15,7 @@ pub fn verify() {
     assert_eq!(native["upstream_revision"], original["revision"]);
     assert_eq!(
         native["upstream_revision"],
-        "11e13a989a754f9cf01a798480a2e20ce9e5b1fd"
+        "24326e69044e08bd66e6eb3175f65903be6d1a10"
     );
     assert_eq!(
         native["baseline_manifest_sha256"],
@@ -71,7 +71,7 @@ pub fn verify() {
         serde_json::from_value(original["sha256"].clone()).unwrap();
     assert_eq!(
         baseline["grammers-tl-types/tl/api.tl"],
-        "0dc1c3ee1976ecf352d8af005eca949d89afa10aff4b067a8f8304e2f37f7ffb"
+        "8e3dfe7dd5fe9e334329a38c7706011128c41a8cd094df79366ddd2c7672372c"
     );
     let patched = baseline
         .iter()

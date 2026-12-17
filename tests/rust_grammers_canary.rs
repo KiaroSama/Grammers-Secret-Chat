@@ -187,7 +187,7 @@ fn supported_grammers_version_and_revision_are_stated() {
             compat::package(name)["source"]
                 .as_str()
                 .unwrap()
-                .contains("11e13a989a754f9cf01a798480a2e20ce9e5b1fd")
+                .contains("24326e69044e08bd66e6eb3175f65903be6d1a10")
         );
     }
     assert_eq!(compat::package("grammers-tl-parser")["version"], "2.0.0");

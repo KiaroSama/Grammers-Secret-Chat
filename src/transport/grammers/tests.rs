@@ -12,6 +12,7 @@ fn authorization(hash: i64) -> t::Authorization {
         encrypted_requests_disabled: false,
         call_requests_disabled: false,
         unconfirmed: false,
+        sim_bind_primary: false,
         hash,
         device_model: "synthetic test device".into(),
         platform: "test".into(),

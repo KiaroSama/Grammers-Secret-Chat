@@ -13,7 +13,7 @@
 [![Install from Git or signed release archives](https://img.shields.io/badge/install-Git%20%7C%20release-4f46e5?style=flat-square)](#build-and-use)
 [![Protocol reference, architecture, and ADRs](https://img.shields.io/badge/docs-protocol%20%7C%20architecture-0284c7?style=flat-square)](docs/architecture.md)
 [![Live GitHub repository size](https://img.shields.io/github/repo-size/KiaroSama/Grammers-Secret-Chat?style=flat-square&color=ca8a04)](https://github.com/KiaroSama/Grammers-Secret-Chat)
-[![Built with pinned grammers 0.12.0 on Layer 234](https://img.shields.io/badge/built%20with-grammers%200.12.0-15803d?style=flat-square)](vendor/grammers/README.md)
+[![Built with pinned grammers 0.12.0 on Layer 237](https://img.shields.io/badge/built%20with-grammers%200.12.0-15803d?style=flat-square)](vendor/grammers/README.md)
 [![MTProto 2.0 secret-chat protocol layers 46 to 144](https://img.shields.io/badge/MTProto%202.0-layers%2046--144-b45309?style=flat-square)](docs/protocol-reference.md)
 [![No unsafe code in first-party Rust sources](https://img.shields.io/badge/unsafe-forbidden-059669?style=flat-square)](src/lib.rs)
 [![Signed 4-target prebuilt archives](https://img.shields.io/badge/releases-signed%204--target-7c3aed?style=flat-square)](https://github.com/KiaroSama/Grammers-Secret-Chat/releases)
@@ -28,7 +28,7 @@
 
 | Area | Modules | Capabilities |
 | --- | --- | --- |
-| Network transport & establishment | [src/transport/](src/transport/mod.rs), [src/establishment.rs](src/establishment.rs) | Caller-owned `GrammersTransport` over Layer 234 (`getDhConfig`, `requestEncryption`, `acceptEncryption`, `discardEncryption`, `sendEncrypted`, `sendEncryptedService`, `sendEncryptedFile`, `setEncryptedTyping`, `readEncryptedHistory`, encrypted file upload/download, `adapt_update`), full Diffie-Hellman validation, and 12x12 key visualization PNG rendering. |
+| Network transport & establishment | [src/transport/](src/transport/mod.rs), [src/establishment.rs](src/establishment.rs) | Caller-owned `GrammersTransport` over Layer 237 (`getDhConfig`, `requestEncryption`, `acceptEncryption`, `discardEncryption`, `sendEncrypted`, `sendEncryptedService`, `sendEncryptedFile`, `setEncryptedTyping`, `readEncryptedHistory`, encrypted file upload/download, `adapt_update`), full Diffie-Hellman validation, and 12x12 key visualization PNG rendering. |
 | Protocol core, TL codegen & PFS rekey | [src/protocol/](src/protocol/mod.rs), [build.rs](build.rs), [src/schema_generator.rs](src/schema_generator.rs), [src/wire.rs](src/wire.rs), [src/framing.rs](src/framing.rs), [src/rekey.rs](src/rekey.rs) | Generated Rust TL `types`/`enums`/`deserialize`/`wire` from the bundled schema, secret-chat layer support through 144, MTProto 2.0 encryption, `msg_key` KDF, sequence counters, gap queues, automatic and explicit PFS rekeying, previous-key cutover, duplicate wrapper dedup, versioned typed snapshots, and 12x12 key visualization ([src/visualization.rs](src/visualization.rs)). |
 | Full managers & runtime modes | [src/manager/](src/manager/mod.rs), [src/storage.rs](src/storage.rs), [src/storage_backend/](src/storage_backend/mod.rs), [src/binding_migration.rs](src/binding_migration.rs), [src/runtime_modes/](src/runtime_modes/mod.rs) | `manager::SecretChatManager<S, T>` and `manager::StrongSecretChatManager` (rich `send_message`/`send_message_with_options`, encrypted `send_file`/`forward_file`/`receive_file`/`save_file`, establishment, actions, custody/pause, autosave, typed `Event`/`MessageReceived` callbacks, and `grammers_mtsender` `DurableIngressHook` wiring), plus `CoreSecretChatManager`, `PersistentSecretChatManager`, `BoundedSecretChatManager`, `TransientSecretChatManager`, and explicit offline `v1`-to-`v2` migration (including historical encrypted and JSON stores). |
 | Custody & durable ingress | [src/custody/](src/custody/mod.rs), [src/ingress/](src/ingress/mod.rs), [src/binding.rs](src/binding.rs), [src/storage_file.rs](src/storage_file.rs) | Domain `v2` `AuthorizationBinding` (`Client::authorization_key_tag()`), `DurableIngress` pre-ack callback wiring, `EncryptedIngressStorage`, `CustodyLimits`/`StoreCustodyLimits`, `CustodyStorage`, `RelayDelivery`, atomic AES-256-GCM replacement, empty-lockfile integrity, strict duplicate-key serde rejection, stale-revision refusal, and explicit non-consuming polling + acknowledgement. |
@@ -38,13 +38,13 @@
 
 ## Build and use
 
-The repository uses Rust edition 2024 (MSRV 1.95, pinned to `1.100.1` in [rust-toolchain.toml](rust-toolchain.toml)) and vendors `grammers-client`, `grammers-mtsender`, and `grammers-session` under [vendor/grammers/](vendor/grammers/README.md) pinned to `11e13a989a754f9cf01a798480a2e20ce9e5b1fd` (Layer 234).
+The repository uses Rust edition 2024 (MSRV 1.95, pinned to `1.100.1` in [rust-toolchain.toml](rust-toolchain.toml)) and vendors `grammers-client`, `grammers-mtsender`, and `grammers-session` under [vendor/grammers/](vendor/grammers/README.md) pinned to `24326e69044e08bd66e6eb3175f65903be6d1a10` (Layer 237).
 
 Add the crate to a Rust application by Git tag or commit:
 
 ```toml
 [dependencies]
-grammers-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.8.2" }
+grammers-secret-chat = { git = "https://github.com/KiaroSama/Grammers-Secret-Chat.git", tag = "v0.8.3" }
 ```
 
 Import the library as `grammers_secret_chat`. Read the [integration and upgrade boundaries](docs/integration-boundaries.md) before opening an existing `v1` store.
