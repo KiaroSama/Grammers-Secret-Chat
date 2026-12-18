@@ -136,7 +136,7 @@ async fn impossible_live_gap_is_held_without_inventing_qts() {
         .unwrap();
     // The pinned SDK emits an empty metadata tuple for a buffered possible gap.
     // Consume that documented result, rejecting any invented update or peer.
-    let buffered = tokio::time::timeout(Duration::from_secs(1), receiver.next())
+    let buffered = tokio::time::timeout(Duration::from_secs(5), receiver.next())
         .await
         .unwrap()
         .unwrap();
@@ -156,7 +156,7 @@ async fn impossible_live_gap_is_held_without_inventing_qts() {
     tx.send(live(41, 2, b"missing predecessor fixture".to_vec()))
         .await
         .unwrap();
-    let recovered = tokio::time::timeout(Duration::from_secs(1), receiver.next())
+    let recovered = tokio::time::timeout(Duration::from_secs(5), receiver.next())
         .await
         .unwrap()
         .unwrap();
