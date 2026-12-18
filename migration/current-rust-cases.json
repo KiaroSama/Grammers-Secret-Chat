@@ -2345,7 +2345,9 @@
     "unittests src/lib.rs::transport::grammers::tests::replaced_client_authorization_is_rejected_before_any_rpc",
     "unittests src/lib.rs::transport::grammers::tests::transport_identity_binds_the_user_key_dc_and_generation",
     "unittests src/lib.rs::transport::grammers::tests::unchanged_client_authorization_proceeds_to_remote_verification",
-    "unittests src/lib.rs::transport::grammers::tests::unchanged_key_preserves_operation_results"
+    "unittests src/lib.rs::transport::grammers::tests::unchanged_key_preserves_operation_results",
+    "unittests src/lib.rs::ingress::tests::real_qts_regression_or_zero_qts_with_encrypted_messages_still_refuses",
+    "unittests src/lib.rs::ingress::tests::zero_qts_difference_without_encrypted_messages_preserves_held_frontier"
   ],
   "platform_excluded": {
     "rust-windows-2025-x86_64-1.100.1-release": [
