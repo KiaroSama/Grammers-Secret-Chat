@@ -5,6 +5,16 @@ package by commit and reads this file before moving its pin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) with the pre-1.0 rule that a minor bump may break.
 
+## 0.8.5 - 2026-12-18
+
+### Added
+
+- Expose `DurableIngress::is_failed(&self) -> bool` so consumers can detect terminal ingress refusal and isolate secret-chat state without disrupting ordinary Telegram operations.
+
+### Fixed
+
+- Preserve a held positive `qts` when `updates.getDifference` returns `state.qts == 0` with no `new_encrypted_messages` and no secondary `qts` update in `other_updates` (matching TDLib `PtsManager`). Positive `qts` regressions and `state.qts == 0` with encrypted messages continue to fail closed with `Error::Sequence`.
+
 ## 0.8.4 - 2026-12-17
 
 ### Added

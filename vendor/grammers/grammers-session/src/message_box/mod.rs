@@ -737,7 +737,20 @@ impl MessageBoxes {
         self.date = state.date;
         self.seq = state.seq;
         self.set_pts(Key::Common, state.pts);
-        self.set_pts(Key::Secondary, state.qts);
+        let preserve_qts = state.qts == NO_PTS
+            && new_encrypted_messages.is_empty()
+            && self
+                .entry(Key::Secondary)
+                .is_some_and(|entry| entry.pts > NO_PTS)
+            && !updates.iter().any(|update| {
+                matches!(
+                    PtsInfo::from_update(update),
+                    Some(info) if info.key == Key::Secondary && info.pts > NO_PTS
+                )
+            });
+        if !preserve_qts {
+            self.set_pts(Key::Secondary, state.qts);
+        }
         let mk_state = |message_box| State {
             date: state.date,
             seq: state.seq,

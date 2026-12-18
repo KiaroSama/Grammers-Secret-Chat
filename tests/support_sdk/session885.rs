@@ -152,6 +152,39 @@ pub fn run(request: &tl::functions::messages::SendMessage) {
                     .is_empty()
             );
         }),
+        ("zero_qts_difference_preserves_held_qts", |_| {
+            let mut machine = MessageBoxes::load(UpdatesState {
+                pts: 10,
+                qts: 40,
+                date: 123,
+                seq: 1,
+                channels: vec![],
+            });
+            let _ = machine.apply_difference(
+                tl::types::updates::Difference {
+                    topics: None,
+                    new_messages: vec![],
+                    new_encrypted_messages: vec![],
+                    other_updates: vec![],
+                    chats: vec![],
+                    users: vec![],
+                    state: tl::types::updates::State {
+                        pts: 15,
+                        qts: 0,
+                        date: 124,
+                        seq: 2,
+                        unread_count: 0,
+                    }
+                    .into(),
+                }
+                .into(),
+            );
+            let actual = machine.session_state();
+            assert_eq!(
+                (actual.pts, actual.qts, actual.date, actual.seq),
+                (15, 40, 124, 2)
+            );
+        }),
         ("channel_short_sent", |request| {
             for peer in [
                 tl::types::InputPeerChannel {

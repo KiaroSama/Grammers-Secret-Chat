@@ -690,3 +690,80 @@ async fn corrupt_declared_frontier_cannot_authorize_acknowledgment_after_batch_p
         "an existing protocol snapshot without its receipt journal must refuse a fresh baseline"
     );
 }
+#[tokio::test]
+async fn zero_qts_difference_without_encrypted_messages_preserves_held_frontier() {
+    let (_dir, ingress, _pool) = fixture(32).await;
+    let req = request(40).to_bytes();
+    let response: tl::enums::updates::Difference = tl::types::updates::Difference {
+        topics: None,
+        new_messages: vec![],
+        new_encrypted_messages: vec![],
+        other_updates: vec![],
+        chats: vec![],
+        users: vec![],
+        state: tl::types::updates::State {
+            pts: 15,
+            qts: 0,
+            date: 124,
+            seq: 2,
+            unread_count: 0,
+        }
+        .into(),
+    }
+    .into();
+    let permit = ingress.guard_request(2, &req).unwrap();
+    ingress
+        .guard_result(permit, 2, &req, &response.to_bytes())
+        .unwrap();
+    let state = MessageBoxes::from_durable_checkpoint(&ingress.checkpoint().unwrap())
+        .unwrap()
+        .session_state();
+    assert_eq!(
+        (state.pts, state.qts, state.date, state.seq),
+        (15, 40, 124, 2)
+    );
+    assert!(!ingress.is_failed());
+}
+#[tokio::test]
+async fn real_qts_regression_or_zero_qts_with_encrypted_messages_still_refuses() {
+    let (_dir, ingress, _pool) = fixture(32).await;
+    let before = ingress.checkpoint().unwrap();
+    let req = request(40).to_bytes();
+    let regressed: tl::enums::updates::Difference = tl::types::updates::Difference {
+        topics: None,
+        new_messages: vec![],
+        new_encrypted_messages: vec![],
+        other_updates: vec![],
+        chats: vec![],
+        users: vec![],
+        state: tl::types::updates::State {
+            pts: 15,
+            qts: 39,
+            date: 124,
+            seq: 2,
+            unread_count: 0,
+        }
+        .into(),
+    }
+    .into();
+    let permit = ingress.guard_request(2, &req).unwrap();
+    assert!(
+        ingress
+            .guard_result(permit, 2, &req, &regressed.to_bytes())
+            .is_err()
+    );
+    assert_eq!(ingress.checkpoint().unwrap(), before);
+    assert!(ingress.is_failed());
+
+    let (_dir, ingress, _pool) = fixture(32).await;
+    let before = ingress.checkpoint().unwrap();
+    let zero_with_encrypted = difference(0);
+    let permit = ingress.guard_request(2, &req).unwrap();
+    assert!(
+        ingress
+            .guard_result(permit, 2, &req, &zero_with_encrypted.to_bytes())
+            .is_err()
+    );
+    assert_eq!(ingress.checkpoint().unwrap(), before);
+    assert!(ingress.is_failed());
+}

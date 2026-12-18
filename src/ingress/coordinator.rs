@@ -458,6 +458,11 @@ impl DurableIngress {
         )
         .await)
     }
+    /// Reports whether this durable ingress instance has entered a terminal
+    /// refusal state and must not accept further guarded queue operations.
+    pub fn is_failed(&self) -> bool {
+        self.core.lock().map(|core| core.failed).unwrap_or(true)
+    }
     pub fn prune_completed(&self) -> Result<()> {
         let mut core = self.core.lock().map_err(|_| Error::Storage)?;
         let mut ledger = core.ledger.clone();
