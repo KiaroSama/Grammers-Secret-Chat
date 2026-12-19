@@ -474,7 +474,7 @@ jobs:
             if readelf -S "$bin" 2>/dev/null | grep -q '__llvm_covmap'; then
               objects+=("$bin")
             fi
-          done < <(find target/llvm-cov-target/debug -maxdepth 2 -type f -executable ! -name '*.so' | sort)
+          done < <(find target/llvm-cov-target/debug -type f -executable ! -name '*.so' ! -name 'build-script-*' | sort)
           if (( ${#objects[@]} == 0 )); then
             log ERROR 'No instrumented binaries found for llvm-cov export'
             exit 1

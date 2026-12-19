@@ -6,6 +6,7 @@
 
 [![Rust CI](https://img.shields.io/github/actions/workflow/status/KiaroSama/Grammers-Secret-Chat/rust.yml?branch=main&style=flat-square&color=16a34a&label=CI)](https://github.com/KiaroSama/Grammers-Secret-Chat/actions/workflows/rust.yml)
 [![CI coverage](https://img.shields.io/endpoint?url=https://kiarosama.github.io/Grammers-Secret-Chat/coverage-badge.json&style=flat-square)](https://github.com/KiaroSama/Grammers-Secret-Chat/actions/workflows/rust.yml)
+[![Gitleaks secret scan](https://img.shields.io/github/actions/workflow/status/KiaroSama/Grammers-Secret-Chat/gitleaks.yml?branch=main&style=flat-square&label=Gitleaks)](https://github.com/KiaroSama/Grammers-Secret-Chat/actions/workflows/gitleaks.yml)
 [![GPL-3.0-or-later](https://img.shields.io/github/license/KiaroSama/Grammers-Secret-Chat?style=flat-square&color=2563eb)](LICENSE)
 [![Latest repository tag](https://img.shields.io/github/v/tag/KiaroSama/Grammers-Secret-Chat?sort=semver&style=flat-square&color=ea580c&label=tag)](https://github.com/KiaroSama/Grammers-Secret-Chat/tags)
 [![Native first-party, vendor, and scanner tests](https://img.shields.io/badge/tests-native%20%7C%20vendor%20%7C%20scanner-0f766e?style=flat-square)](#verification-and-testing)
@@ -18,7 +19,6 @@
 [![MTProto 2.0 secret-chat protocol layers 46 to 144](https://img.shields.io/badge/MTProto%202.0-layers%2046--144-b45309?style=flat-square)](docs/protocol-reference.md)
 [![No unsafe code in first-party Rust sources](https://img.shields.io/badge/unsafe-forbidden-059669?style=flat-square)](src/lib.rs)
 [![Signed 4-target prebuilt archives](https://img.shields.io/badge/releases-signed%204--target-7c3aed?style=flat-square)](https://github.com/KiaroSama/Grammers-Secret-Chat/releases)
-[![Standalone audited secret scanner](https://img.shields.io/badge/security-Gitleaks%20%7C%20CodeQL-dc2626?style=flat-square)](.github/workflows/gitleaks.yml)
 [![Support donations](https://img.shields.io/badge/Support-donations-d04a9a?style=flat-square)](#donate)
 
 </div>
