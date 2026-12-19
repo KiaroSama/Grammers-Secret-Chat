@@ -459,8 +459,35 @@ jobs:
         run: |
           set -euo pipefail
           source .github/scripts/log.sh
-          cargo llvm-cov --locked --all-features --json --summary-only --output-path "$RUNNER_TEMP/coverage-raw.json" \
-            --ignore-filename-regex '(^|/)(build\.rs$|target/|vendor/|tests/|src/bin/|src/test_support\.rs$|src/export/jpeg_decoder/|src/ingress/strong_tests/|src/ingress/(attachment_tests|bootstrap_tests|contract_tests|strong_replay_tests|test_fixture|tests|strong_tests)\.rs$|src/storage/(audit_tests|contract_tests|foundation|guard_tests|lifecycle_tests)\.rs$|src/temporary/tests\.rs$)'
+          cargo llvm-cov --locked --all-features --no-report
+          sysroot=$(rustc --print sysroot)
+          host=$(rustc -vV | awk '/^host:/{print $2}')
+          llvm_bin="$sysroot/lib/rustlib/$host/bin"
+          mapfile -t profraws < <(find target/llvm-cov-target -name '*.profraw' -type f | sort)
+          if (( ${#profraws[@]} == 0 )); then
+            log ERROR 'No LLVM profraw files produced'
+            exit 1
+          fi
+          "$llvm_bin/llvm-profdata" merge -sparse "${profraws[@]}" -o "$RUNNER_TEMP/merged.profdata"
+          objects=()
+          while IFS= read -r bin; do
+            if readelf -S "$bin" 2>/dev/null | grep -q '__llvm_covmap'; then
+              objects+=("$bin")
+            fi
+          done < <(find target/llvm-cov-target/debug -maxdepth 2 -type f -executable ! -name '*.so' | sort)
+          if (( ${#objects[@]} == 0 )); then
+            log ERROR 'No instrumented binaries found for llvm-cov export'
+            exit 1
+          fi
+          log INFO "Exporting merged coverage across ${#objects[@]} instrumented binaries (incl. kiaro-sdk-ingress-harness)"
+          cov_args=("${objects[0]}")
+          for obj in "${objects[@]:1}"; do
+            cov_args+=(-object "$obj")
+          done
+          "$llvm_bin/llvm-cov" export --summary-only --format=text \
+            --instr-profile="$RUNNER_TEMP/merged.profdata" \
+            --ignore-filename-regex='(^|/)(\.cargo/|rustc/|target/|vendor/|tests/|build\.rs$|src/bin/|src/test_support\.rs$|src/export/jpeg_decoder/|src/ingress/strong_tests/|src/ingress/(attachment_tests|bootstrap_tests|contract_tests|strong_replay_tests|test_fixture|tests|strong_tests)\.rs$|src/storage/(audit_tests|contract_tests|foundation|guard_tests|lifecycle_tests)\.rs$|src/temporary/tests\.rs$)' \
+            "${cov_args[@]}" -- "$GITHUB_WORKSPACE/src" > "$RUNNER_TEMP/coverage-raw.json"
           covered=$(jq -r '.data[0].totals.lines.covered' "$RUNNER_TEMP/coverage-raw.json")
           count=$(jq -r '.data[0].totals.lines.count' "$RUNNER_TEMP/coverage-raw.json")
           pct=$(jq -r '.data[0].totals.lines.percent | (. * 100 | round / 100)' "$RUNNER_TEMP/coverage-raw.json")
