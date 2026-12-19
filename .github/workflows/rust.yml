@@ -448,7 +448,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: ${{ needs.toolchain.outputs.channel }}
-          components: llvm-tools-preview
+          components: rustfmt,clippy,llvm-tools-preview
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
@@ -460,7 +460,7 @@ jobs:
           set -euo pipefail
           source .github/scripts/log.sh
           cargo llvm-cov --locked --all-features --json --output-path "$RUNNER_TEMP/coverage-raw.json" \
-            --ignore-filename-regex '(^|/)(target/|vendor/|tests/|src/bin/|src/export/jpeg_decoder/|src/ingress/strong_tests/|src/ingress/(attachment_tests|contract_tests|test_fixture|tests|strong_tests)\.rs$|src/storage/(audit_tests|contract_tests|foundation|guard_tests|lifecycle_tests)\.rs$|src/temporary/tests\.rs$)'
+            --ignore-filename-regex '(^|/)(build\.rs$|target/|vendor/|tests/|src/bin/|src/export/jpeg_decoder/|src/ingress/strong_tests/|src/ingress/(attachment_tests|contract_tests|test_fixture|tests|strong_tests)\.rs$|src/storage/(audit_tests|contract_tests|foundation|guard_tests|lifecycle_tests)\.rs$|src/temporary/tests\.rs$)'
           cargo run --locked --features tools --bin grammers-secret-chat -- matrix-evidence --coverage "$RUNNER_TEMP/coverage-raw.json"
           mkdir -p coverage-badge
           touch coverage-badge/.nojekyll
