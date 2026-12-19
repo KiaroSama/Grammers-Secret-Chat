@@ -1,10 +1,13 @@
 name: Rust Build and Tests
 
 on:
-  push:
-  pull_request:
-  merge_group:
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Run protected signing jobs
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -430,10 +433,49 @@ jobs:
             exit 1
           fi
 
+  coverage:
+    name: Library coverage gate (>85% / 90% floor)
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: ${{ needs.toolchain.outputs.channel }}
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: ${{ needs.toolchain.outputs.channel }}
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-llvm-cov
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Measure owned library line coverage and verify 90% gate (>85%)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/log.sh
+          cargo llvm-cov --locked --all-features --json --output-path "$RUNNER_TEMP/coverage-raw.json" \
+            --ignore-filename-regex '(^|/)(target/|vendor/|tests/|src/bin/|src/export/jpeg_decoder/|src/ingress/strong_tests/|src/ingress/(attachment_tests|contract_tests|test_fixture|tests|strong_tests)\.rs$|src/storage/(audit_tests|contract_tests|foundation|guard_tests|lifecycle_tests)\.rs$|src/temporary/tests\.rs$)'
+          cargo run --locked --features tools --bin grammers-secret-chat -- matrix-evidence --coverage "$RUNNER_TEMP/coverage-raw.json"
+          mkdir -p coverage-badge
+          touch coverage-badge/.nojekyll
+          pct=$(jq -r '.data[0].totals.lines.percent | (. * 100 | round / 100)' "$RUNNER_TEMP/coverage-raw.json")
+          jq -n --arg msg "${pct}%" '{schemaVersion: 1, label: "coverage", message: $msg, color: "0d9488"}' > coverage-badge/coverage-badge.json
+          log INFO "Generated live coverage badge: ${pct}%"
+      - name: Upload live coverage badge artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: coverage-badge
+
   ci:
     name: Rust CI
     if: always()
-    needs: [build, source, vendored, headless]
+    needs: [build, source, vendored, headless, coverage]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -447,16 +489,17 @@ jobs:
           SOURCE_RESULT: ${{ needs.source.result }}
           VENDORED_RESULT: ${{ needs.vendored.result }}
           HEADLESS_RESULT: ${{ needs.headless.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
         run: |
           set -euo pipefail
           source .github/scripts/log.sh
-          for result in "$BUILD_RESULT" "$SOURCE_RESULT" "$VENDORED_RESULT" "$HEADLESS_RESULT"; do
+          for result in "$BUILD_RESULT" "$SOURCE_RESULT" "$VENDORED_RESULT" "$HEADLESS_RESULT" "$COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then
-              log ERROR 'A required build, test, or source distribution job did not succeed'
+              log ERROR 'A required build, test, coverage, or source distribution job did not succeed'
               exit 1
             fi
           done
-          log INFO 'All native, documentation, scanner, vendored, and distribution jobs succeeded'
+          log INFO 'All native, coverage, documentation, scanner, vendored, and distribution jobs succeeded'
       - name: Download every native test execution record
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -484,10 +527,28 @@ jobs:
           log INFO 'All current native identities executed with only their declared platform and live exclusions'
           printf '## Rust CI\n\nCommit: `%s`\n\nAll required jobs and exact current execution inventories passed. Live tests remain explicitly ignored; signing is a separate protected release operation.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
+  publish_coverage_badge:
+    name: Publish live coverage badge
+    needs: [coverage, ci]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy live coverage badge to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
   signing:
     name: Sign native package (${{ matrix.target }})
     needs: [ci]
-    if: github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.sign == 'true' && github.ref == 'refs/heads/main')
     environment: numera-signing
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

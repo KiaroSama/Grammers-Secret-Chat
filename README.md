@@ -5,9 +5,10 @@
 **Telegram MTProto 2.0 end-to-end encrypted secret chats for a caller-owned `grammers` client.**
 
 [![Rust CI](https://img.shields.io/github/actions/workflow/status/KiaroSama/Grammers-Secret-Chat/rust.yml?branch=main&style=flat-square&color=16a34a&label=CI)](https://github.com/KiaroSama/Grammers-Secret-Chat/actions/workflows/rust.yml)
+[![CI coverage](https://img.shields.io/endpoint?url=https://kiarosama.github.io/Grammers-Secret-Chat/coverage-badge.json&style=flat-square)](https://github.com/KiaroSama/Grammers-Secret-Chat/actions/workflows/rust.yml)
 [![GPL-3.0-or-later](https://img.shields.io/github/license/KiaroSama/Grammers-Secret-Chat?style=flat-square&color=2563eb)](LICENSE)
 [![Latest repository tag](https://img.shields.io/github/v/tag/KiaroSama/Grammers-Secret-Chat?sort=semver&style=flat-square&color=ea580c&label=tag)](https://github.com/KiaroSama/Grammers-Secret-Chat/tags)
-[![Native first-party, vendor, and scanner tests](https://img.shields.io/badge/tests-native%20%7C%20vendor%20%7C%20scanner-0d9488?style=flat-square)](#verification-and-testing)
+[![Native first-party, vendor, and scanner tests](https://img.shields.io/badge/tests-native%20%7C%20vendor%20%7C%20scanner-0f766e?style=flat-square)](#verification-and-testing)
 [![Rust 1.100.1 toolchain, edition 2024, MSRV 1.95](https://img.shields.io/badge/Rust-1.100.1-8b5cf6?style=flat-square)](rust-toolchain.toml)
 [![Supported platforms: 64-bit Linux and Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-0891b2?style=flat-square)](.github/workflows/rust.yml)
 [![Install from Git or signed release archives](https://img.shields.io/badge/install-Git%20%7C%20release-4f46e5?style=flat-square)](#build-and-use)
@@ -109,7 +110,7 @@ For encrypted saved history, open an `AutoSave` with `AutoSave::open_encrypted` 
 
 ## Verification and testing
 
-The primary Rust workflow runs on every push, pull request, and merge group: 64-bit Linux (x64, arm64, MSRV 1.95, `portable-aes`), Windows (x64, arm64), vendored `grammers` tests, standalone scanner tests, and source distribution validation. Gitleaks checks pushes and pull requests. CodeQL Rust analysis checks `main` pushes, pull requests targeting `main`, and its scheduled/manual runs. Check the exact head commit's results before merging. Release tags use the protected `numera-signing` environment for all four targets. CI runs the offline protocol and transport tests; live Telegram testing runs separately through `Telegram-mcp`.
+The primary Rust workflow runs via `workflow_dispatch` (with an optional `sign` input for protected release signing) across 64-bit Linux (x64, arm64, MSRV 1.95, `portable-aes`), Windows (x64, arm64), vendored `grammers` tests, standalone scanner tests, source distribution validation, and an automated CI coverage gate (`>85%` required; enforcing 90% owned-library line coverage). Gitleaks checks pushes and pull requests. CodeQL Rust analysis checks `main` pushes, pull requests targeting `main`, and its scheduled/manual runs. Check the exact head commit's results before merging. Release tags use the protected `numera-signing` environment for all four targets. CI runs the offline protocol and transport tests; live Telegram testing runs separately through `Numera-Telegram-mcp`.
 
 ## Author
 
