@@ -110,7 +110,7 @@ For encrypted saved history, open an `AutoSave` with `AutoSave::open_encrypted` 
 
 ## Verification and testing
 
-The primary Rust workflow runs via `workflow_dispatch` (with an optional `sign` input for protected release signing) across 64-bit Linux (x64, arm64, MSRV 1.95, `portable-aes`), Windows (x64, arm64), vendored `grammers` tests, standalone scanner tests, source distribution validation, and an automated CI coverage gate (`>85%` required; enforcing 90% owned-library line coverage). Gitleaks checks pushes and pull requests. CodeQL Rust analysis checks `main` pushes, pull requests targeting `main`, and its scheduled/manual runs. Check the exact head commit's results before merging. Release tags use the protected `numera-signing` environment for all four targets. CI runs the offline protocol and transport tests; live Telegram testing runs separately through `Numera-Telegram-mcp`.
+The primary Rust workflow runs via `workflow_dispatch` (with an optional `sign` input for protected release signing) across 64-bit Linux (x64, arm64, MSRV 1.95, `portable-aes`), Windows (x64, arm64), vendored `grammers` tests, standalone scanner tests, source distribution validation, and an automated CI coverage gate (enforcing `>85%` owned-library line coverage). Gitleaks checks pushes and pull requests. CodeQL Rust analysis checks `main` pushes, pull requests targeting `main`, and its scheduled/manual runs. Check the exact head commit's results before merging. Release tags use the protected `numera-signing` environment for all four targets. CI runs the offline protocol and transport tests; live Telegram testing runs separately through `Numera-Telegram-mcp`.
 
 ## Author
 
